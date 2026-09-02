@@ -3,44 +3,40 @@ import React from 'react';
 const ReturnPolicy: React.FC = () => {
     const sections = [
         {
-            title: '1. Overview',
-            content: `At Novara Labs, we are committed to delivering the highest quality research compounds to our clients. Due to the sensitive nature of our products and strict laboratory handling requirements, our return and refund policy is designed to protect both our customers and the integrity of our supply chain. Please read this policy carefully before placing your order.`,
+            title: '1. All Sales Are Final',
+            content: `All purchases made through the Novara Labs website are final. Due to the sensitive nature of our research compounds and the strict handling, storage, and chain-of-custody requirements necessary to maintain product integrity, we do not accept returns or issue refunds under any circumstances. By placing an order, you acknowledge and agree that all sales are final and non-refundable.`,
         },
         {
-            title: '2. Eligibility for Returns',
-            content: `Returns and refunds may be issued under the following circumstances: the product received is damaged, defective, or compromised during shipping; the wrong product or incorrect quantity was delivered; the product fails to meet the purity specifications stated on the Certificate of Analysis (COA). Products that have been opened, used, stored improperly, or are returned for reasons unrelated to product quality or shipping errors are generally not eligible for a return or refund.`,
+            title: '2. No Returns Accepted',
+            content: `Novara Labs does not accept the return of any products once an order has been shipped. Research-grade compounds require precise environmental controls throughout their lifecycle. Once a product leaves our facility, we cannot verify that it has been stored or handled in accordance with the conditions required to maintain its purity, stability, and safety. For this reason, returned products cannot be restocked or redistributed, and therefore returns are not permitted.`,
         },
         {
-            title: '3. Return Request Timeframe',
-            content: `All return or refund requests must be submitted within 14 days of receiving your order. To initiate a return, contact our support team at support@novaralabs.eu with your order number, a description of the issue, and photographic or analytical evidence (if applicable). Late requests may not be honored. We strongly recommend inspecting all packages upon delivery and reporting any visible damage immediately.`,
+            title: '3. No Refunds',
+            content: `Refunds will not be issued for any completed order, including but not limited to: change of mind, ordering the wrong product or quantity, dissatisfaction with the product for research purposes, inability to use the product, or any other reason not related to a verified shipping error by Novara Labs. We encourage all customers to carefully review their orders, including product selection, quantity, and shipping details, before completing their purchase.`,
         },
         {
-            title: '4. Damaged or Defective Products',
-            content: `If your order arrives damaged or the product is defective, Novara Labs will, at our discretion, either replace the product at no additional cost or issue a full refund to the original payment method. You may be required to return the damaged product at our expense before a replacement is shipped. We reserve the right to request photographic evidence of damage before processing any claim.`,
+            title: '4. No Exchanges',
+            content: `Novara Labs does not offer product exchanges. If you require a different compound or quantity, you must place a new order. Please ensure that all product specifications meet your research requirements before finalizing your purchase. Our product pages and Certificates of Analysis (COAs) provide detailed information to help you make informed decisions.`,
         },
         {
-            title: '5. Incorrect Orders',
-            content: `If you receive an incorrect product or quantity, please contact us immediately. We will arrange for the correct product to be shipped to you as soon as possible and provide instructions for returning the incorrect item. Shipping costs for returning incorrect orders will be covered by Novara Labs. We apologize for any inconvenience and will prioritize resolving such issues.`,
+            title: '5. Damaged or Missing Shipments',
+            content: `In the rare event that your order arrives with visible shipping damage to the outer packaging or products are missing from your shipment, you must contact our support team at support@novaralabs.eu within 48 hours of delivery. You will be required to provide photographic evidence of the damage and the shipping packaging. Claims submitted after this 48-hour window will not be considered. Novara Labs will review each claim on a case-by-case basis and, at our sole discretion, may offer a one-time reshipment of the affected product(s). This does not constitute a refund.`,
         },
         {
-            title: '6. Non-Returnable Items',
-            content: `The following items are not eligible for return or refund: products that have been opened, unsealed, or partially used; products that have been stored outside the recommended conditions (temperature, humidity, light exposure) as specified on the product label or COA; custom-synthesized or made-to-order compounds; products purchased more than 14 days prior to the return request; and products where the issue is due to customer misuse or negligence.`,
+            title: '6. Order Cancellations',
+            content: `Orders may only be cancelled if they have not yet entered the processing or fulfillment stage. Once an order has been confirmed and processing has begun, it cannot be cancelled, and no refund will be issued. If you wish to request a cancellation, contact us immediately at support@novaralabs.eu with your order number. We will make reasonable efforts to accommodate your request, but cancellation is not guaranteed.`,
         },
         {
-            title: '7. Refund Process',
-            content: `Once your return request is approved, refunds will be processed within 5–10 business days. Refunds will be credited to the original payment method used at the time of purchase. Please note that depending on your bank or payment provider, it may take an additional 3–5 business days for the refund to appear in your account. We will send you an email confirmation once the refund has been processed.`,
+            title: '7. Customer Responsibility',
+            content: `It is the customer's sole responsibility to ensure the accuracy of all order details, including product selection, quantities, and shipping address, before submitting an order. Novara Labs is not responsible for errors made by the customer during the ordering process. We strongly recommend double-checking all order details at checkout. Orders placed with incorrect information will be fulfilled as submitted, and no refund or reshipment will be provided for customer errors.`,
         },
         {
-            title: '8. Shipping Costs',
-            content: `For returns due to damaged, defective, or incorrect products, Novara Labs will cover all return shipping costs. For all other approved returns, the customer is responsible for return shipping costs. Original shipping charges are non-refundable unless the return is due to our error. We recommend using a trackable shipping method for all returns to ensure safe delivery.`,
+            title: '8. Acknowledgement',
+            content: `By completing a purchase on the Novara Labs website, you confirm that you have read, understood, and agree to this Return & Refund Policy in its entirety. You acknowledge that all sales are final, that no returns or refunds will be issued, and that you accept full responsibility for verifying your order details before purchase. This policy is incorporated into and forms part of our Terms of Service.`,
         },
         {
-            title: '9. Exchanges',
-            content: `At this time, Novara Labs does not offer direct exchanges. If you wish to receive a different product, please initiate a return for the original item and place a new order for the desired product. Our support team can assist in expediting this process to minimize delays in your research.`,
-        },
-        {
-            title: '10. Contact Us',
-            content: `For any questions regarding our return policy or to initiate a return request, please reach out to our support team. We are dedicated to ensuring your satisfaction and will work with you to resolve any issues promptly and fairly. Contact us at support@novaralabs.eu or through our contact page.`,
+            title: '9. Contact Us',
+            content: `If you have any questions about this policy or need assistance with a shipping damage claim, please contact our support team at support@novaralabs.eu or visit our contact page. Our team is available to help with any pre-purchase questions to ensure you are ordering the correct products for your research needs.`,
         },
     ];
 
@@ -55,7 +51,7 @@ const ReturnPolicy: React.FC = () => {
                         <span className="text-gray-200">Policy.</span>
                     </h1>
                     <p className="text-lg md:text-xl text-gray-400 font-medium leading-relaxed max-w-2xl">
-                        We stand behind the quality of every compound we ship. Learn about our return and refund process for research products.
+                        All sales are final. Due to the nature of our research compounds, Novara Labs does not accept returns or issue refunds.
                     </p>
                     <div className="mt-6 text-xs font-bold tracking-widest text-gray-300 uppercase">
                         Last Updated — September 2026
@@ -90,17 +86,17 @@ const ReturnPolicy: React.FC = () => {
             <section className="py-16 sm:py-24 lg:py-32 px-4 sm:px-6 lg:px-12">
                 <div className="max-w-screen-2xl mx-auto bg-gray-50 rounded-2xl p-6 sm:p-10 lg:p-24 text-center relative overflow-hidden group border border-gray-100">
                     <h2 className="text-2xl sm:text-3xl md:text-6xl font-black text-black uppercase tracking-tighter mb-6 sm:mb-8 leading-none relative z-10">
-                        Need to Start <br />
-                        <span className="text-gray-300">A Return?</span>
+                        Have a <br />
+                        <span className="text-gray-300">Question?</span>
                     </h2>
                     <p className="text-gray-500 mb-10 lg:mb-14 text-lg lg:text-xl max-w-xl mx-auto font-medium relative z-10">
-                        Our support team will guide you through the process and ensure a smooth resolution.
+                        Need help choosing the right product before you order? Our team is here to assist with any pre-purchase questions.
                     </p>
                     <a
                         href="/contact"
                         className="relative z-10 px-10 lg:px-16 py-4 lg:py-6 bg-orange-500 text-white rounded-xl font-black uppercase tracking-widest text-sm lg:text-lg hover:bg-orange-600 transition-colors shadow-2xl shadow-orange-500/10 inline-block"
                     >
-                        Contact Support
+                        Contact Us
                     </a>
                 </div>
             </section>

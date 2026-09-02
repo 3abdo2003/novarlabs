@@ -7,6 +7,35 @@ import { useMessage } from '../context/MessageContext';
 import { findPeptideBySlug, peptides, type Product } from '../products';
 import QuantitySelector from '../components/QuantitySelector';
 import FormattedText from '../components/FormattedText';
+import { ChevronDown } from 'lucide-react';
+
+const FaqItem: React.FC<{ question: string; answer: string }> = ({ question, answer }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="border-b border-gray-100 last:border-b-0">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center justify-between px-6 lg:px-8 py-5 lg:py-6 text-left hover:bg-gray-50/80 transition-colors group"
+      >
+        <span className="text-sm lg:text-base font-bold text-black pr-4 group-hover:text-orange-500 transition-colors">
+          {question}
+        </span>
+        <ChevronDown
+          size={18}
+          className={`flex-shrink-0 text-gray-300 group-hover:text-orange-500 transition-all duration-300 ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      <div
+        className={`overflow-hidden transition-all duration-300 ease-in-out ${open ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'}`}
+      >
+        <p className="px-6 lg:px-8 pb-5 lg:pb-6 text-sm text-gray-500 leading-relaxed">
+          {answer}
+        </p>
+      </div>
+    </div>
+  );
+};
 
 const PeptideDetail: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -209,6 +238,43 @@ const PeptideDetail: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* FAQ Accordion */}
+        <section className="mt-16 lg:mt-24 border-t border-gray-100 pt-12 lg:pt-16">
+          <h2 className="text-xs font-black tracking-[0.3em] text-gray-400 uppercase mb-8">
+            Frequently Asked Questions
+          </h2>
+          <div className="space-y-0 border border-gray-100 rounded-2xl overflow-hidden">
+            {[
+              {
+                q: 'What is this product used for?',
+                a: 'All Novara Labs products are intended strictly for in-vitro laboratory research and educational purposes only. They are not intended for human consumption, veterinary use, or any diagnostic or therapeutic application.',
+              },
+              {
+                q: 'What purity can I expect?',
+                a: 'Every compound we ship meets a minimum purity threshold of 99%. Each order includes a Certificate of Analysis (COA) with full HPLC and Mass Spectrometry data so you can verify the quality independently.',
+              },
+              {
+                q: 'How should I store this product?',
+                a: 'For optimal stability, store the product in a cool, dry environment away from direct light. Specific storage recommendations (temperature, humidity) are listed on the product label and accompanying COA. Improper storage may compromise product integrity.',
+              },
+              {
+                q: 'How long does shipping take?',
+                a: 'Orders are typically processed within 1–3 business days. Delivery times vary by region — European orders usually arrive within 3–7 business days, while international shipments may take 7–14 business days depending on customs processing.',
+              },
+              {
+                q: 'Can I return or get a refund on this product?',
+                a: 'All sales are final. Due to the sensitive nature of research-grade compounds and strict handling requirements, Novara Labs does not accept returns or issue refunds. Please review your order carefully before completing your purchase. For full details, see our Return Policy page.',
+              },
+              {
+                q: 'Do you offer bulk or wholesale pricing?',
+                a: 'Yes — for large-volume or recurring orders, please contact our sales team through the Contact page or email us at support@novaralabs.eu for a custom quote tailored to your research needs.',
+              },
+            ].map((faq, index) => (
+              <FaqItem key={index} question={faq.q} answer={faq.a} />
+            ))}
+          </div>
+        </section>
 
         {relatedProducts.length > 0 && (
           <section className="mt-16 lg:mt-24 border-t border-gray-100 pt-16 lg:pt-20">
