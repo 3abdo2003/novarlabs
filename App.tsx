@@ -12,6 +12,9 @@ import Contact from './pages/Contact';
 import ProductValidation from './pages/ProductValidation';
 import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
+import Terms from './pages/Terms';
+import Privacy from './pages/Privacy';
+import ReturnPolicy from './pages/ReturnPolicy';
 import CartSidebar from './components/CartSidebar';
 
 const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -41,21 +44,20 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                 <h4 className="font-bold text-xs tracking-widest uppercase">Products</h4>
                 <ul className="text-sm text-white/50 space-y-2">
                   <li><a href="/peptides" className="hover:text-white">All Peptides</a></li>
-                  <li><a href="#" className="hover:text-white">New Arrivals</a></li>
                 </ul>
               </div>
               <div className="space-y-4">
                 <h4 className="font-bold text-xs tracking-widest uppercase">Support</h4>
                 <ul className="text-sm text-white/50 space-y-2">
-                  <li><a href="#" className="hover:text-white">Shipping</a></li>
-                  <li><a href="/validate" className="hover:text-white">COA Database</a></li>
+                  <li><a href="/contact" className="hover:text-white">Contact Us</a></li>
                 </ul>
               </div>
               <div className="space-y-4">
                 <h4 className="font-bold text-xs tracking-widest uppercase">Legal</h4>
                 <ul className="text-sm text-white/50 space-y-2">
-                  <li><a href="#" className="hover:text-white">Terms</a></li>
-                  <li><a href="#" className="hover:text-white">Privacy</a></li>
+                  <li><a href="/terms" className="hover:text-white">Terms</a></li>
+                  <li><a href="/privacy" className="hover:text-white">Privacy</a></li>
+                  <li><a href="/returns" className="hover:text-white">Return Policy</a></li>
                 </ul>
               </div>
             </div>
@@ -89,6 +91,9 @@ const App: React.FC = () => {
                 <Route path="/about" element={<About />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/validate" element={<ProductValidation />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="/returns" element={<ReturnPolicy />} />
               </Routes>
             </Layout>
           </CartProvider>
