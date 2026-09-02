@@ -247,10 +247,6 @@ const PeptideDetail: React.FC = () => {
           <div className="space-y-0 border border-gray-100 rounded-2xl overflow-hidden">
             {[
               {
-                q: 'What is this product used for?',
-                a: 'All Novara Labs products are intended strictly for in-vitro laboratory research and educational purposes only. They are not intended for human consumption, veterinary use, or any diagnostic or therapeutic application.',
-              },
-              {
                 q: 'What purity can I expect?',
                 a: 'Every compound we ship meets a minimum purity threshold of 99%. Each order includes a Certificate of Analysis (COA) with full HPLC and Mass Spectrometry data so you can verify the quality independently.',
               },
@@ -259,12 +255,8 @@ const PeptideDetail: React.FC = () => {
                 a: 'For optimal stability, store the product in a cool, dry environment away from direct light. Specific storage recommendations (temperature, humidity) are listed on the product label and accompanying COA. Improper storage may compromise product integrity.',
               },
               {
-                q: 'How long does shipping take?',
-                a: 'Orders are typically processed within 1–3 business days. Delivery times vary by region — European orders usually arrive within 3–7 business days, while international shipments may take 7–14 business days depending on customs processing.',
-              },
-              {
                 q: 'Can I return or get a refund on this product?',
-                a: 'All sales are final. Due to the sensitive nature of research-grade compounds and strict handling requirements, Novara Labs does not accept returns or issue refunds. Please review your order carefully before completing your purchase. For full details, see our Return Policy page.',
+                a: 'No. Returns are accepted on the same day of delivery only — the product must be unopened and in its original sealed packaging. After the delivery day, all sales are final with no returns or refunds. Please review your order carefully before purchasing. For full details, see our Return Policy page.',
               },
               {
                 q: 'Do you offer bulk or wholesale pricing?',

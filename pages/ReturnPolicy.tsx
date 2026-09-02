@@ -4,15 +4,15 @@ const ReturnPolicy: React.FC = () => {
     const sections = [
         {
             title: '1. All Sales Are Final',
-            content: `All purchases made through the Novara Labs website are final. Due to the sensitive nature of our research compounds and the strict handling, storage, and chain-of-custody requirements necessary to maintain product integrity, we do not accept returns or issue refunds under any circumstances. By placing an order, you acknowledge and agree that all sales are final and non-refundable.`,
+            content: `Novara Labs accepts returns exclusively on the same day of delivery. If you wish to return a product, you must contact our support team at support@novaralabs.eu on the same calendar day your order is delivered. Return requests submitted after the day of delivery will not be accepted under any circumstances. This strict policy exists due to the sensitive nature of our research-grade compounds, which require precise handling and storage conditions to maintain their integrity.`,
         },
         {
             title: '2. No Returns Accepted',
-            content: `Novara Labs does not accept the return of any products once an order has been shipped. Research-grade compounds require precise environmental controls throughout their lifecycle. Once a product leaves our facility, we cannot verify that it has been stored or handled in accordance with the conditions required to maintain its purity, stability, and safety. For this reason, returned products cannot be restocked or redistributed, and therefore returns are not permitted.`,
+            content: `To be eligible for a same-day return, the following conditions must be met: the product must be unopened, unused, and in its original sealed packaging; the product must not have been stored outside of recommended conditions at any point after delivery; you must provide your order number and reason for the return; and you must contact our support team before the end of the delivery day. Returns that do not meet all of these conditions will be declined.`,
         },
         {
             title: '3. No Refunds',
-            content: `Refunds will not be issued for any completed order, including but not limited to: change of mind, ordering the wrong product or quantity, dissatisfaction with the product for research purposes, inability to use the product, or any other reason not related to a verified shipping error by Novara Labs. We encourage all customers to carefully review their orders, including product selection, quantity, and shipping details, before completing their purchase.`,
+            content: `Once the day of delivery has passed, all sales are considered final. No refunds, returns, or exchanges will be issued for any reason, including but not limited to: change of mind, ordering the wrong product or quantity, dissatisfaction with the product, inability to use the product, or any other reason. We strongly encourage all customers to carefully review their orders before completing their purchase.`,
         },
         {
             title: '4. No Exchanges',
@@ -20,23 +20,23 @@ const ReturnPolicy: React.FC = () => {
         },
         {
             title: '5. Damaged or Missing Shipments',
-            content: `In the rare event that your order arrives with visible shipping damage to the outer packaging or products are missing from your shipment, you must contact our support team at support@novaralabs.eu within 48 hours of delivery. You will be required to provide photographic evidence of the damage and the shipping packaging. Claims submitted after this 48-hour window will not be considered. Novara Labs will review each claim on a case-by-case basis and, at our sole discretion, may offer a one-time reshipment of the affected product(s). This does not constitute a refund.`,
+            content: `If your order arrives with visible shipping damage or products are missing, you must contact our support team at support@novaralabs.eu on the same day of delivery. You will be required to provide photographic evidence of the damage and the shipping packaging. Claims submitted after the delivery day will not be considered. Novara Labs will review each claim on a case-by-case basis and, at our sole discretion, may offer a one-time reshipment of the affected product(s).`,
         },
         {
             title: '6. Order Cancellations',
-            content: `Orders may only be cancelled if they have not yet entered the processing or fulfillment stage. Once an order has been confirmed and processing has begun, it cannot be cancelled, and no refund will be issued. If you wish to request a cancellation, contact us immediately at support@novaralabs.eu with your order number. We will make reasonable efforts to accommodate your request, but cancellation is not guaranteed.`,
+            content: `Orders may only be cancelled if they have not yet entered the processing or fulfillment stage. Once an order has been confirmed and processing has begun, it cannot be cancelled. If you wish to request a cancellation, contact us immediately at support@novaralabs.eu with your order number. We will make reasonable efforts to accommodate your request, but cancellation is not guaranteed.`,
         },
         {
             title: '7. Customer Responsibility',
-            content: `It is the customer's sole responsibility to ensure the accuracy of all order details, including product selection, quantities, and shipping address, before submitting an order. Novara Labs is not responsible for errors made by the customer during the ordering process. We strongly recommend double-checking all order details at checkout. Orders placed with incorrect information will be fulfilled as submitted, and no refund or reshipment will be provided for customer errors.`,
+            content: `It is the customer's sole responsibility to ensure the accuracy of all order details, including product selection, quantities, and shipping address, before submitting an order. Novara Labs is not responsible for errors made by the customer during the ordering process. We strongly recommend double-checking all order details at checkout. Orders placed with incorrect information will be fulfilled as submitted.`,
         },
         {
             title: '8. Acknowledgement',
-            content: `By completing a purchase on the Novara Labs website, you confirm that you have read, understood, and agree to this Return & Refund Policy in its entirety. You acknowledge that all sales are final, that no returns or refunds will be issued, and that you accept full responsibility for verifying your order details before purchase. This policy is incorporated into and forms part of our Terms of Service.`,
+            content: `By completing a purchase on the Novara Labs website, you confirm that you have read, understood, and agree to this Return Policy in its entirety. You acknowledge that returns are only accepted on the same day of delivery, that all sales become final after that day, and that you accept full responsibility for verifying your order details before purchase. This policy is incorporated into and forms part of our Terms of Service.`,
         },
         {
             title: '9. Contact Us',
-            content: `If you have any questions about this policy or need assistance with a shipping damage claim, please contact our support team at support@novaralabs.eu or visit our contact page. Our team is available to help with any pre-purchase questions to ensure you are ordering the correct products for your research needs.`,
+            content: `If you have any questions about this policy or need to initiate a same-day return, please contact our support team at support@novaralabs.eu or visit our contact page. Our team is also available to help with any pre-purchase questions to ensure you are ordering the correct products for your research needs.`,
         },
     ];
 
@@ -51,7 +51,7 @@ const ReturnPolicy: React.FC = () => {
                         <span className="text-gray-200">Policy.</span>
                     </h1>
                     <p className="text-lg md:text-xl text-gray-400 font-medium leading-relaxed max-w-2xl">
-                        All sales are final. Due to the nature of our research compounds, Novara Labs does not accept returns or issue refunds.
+                        Returns are accepted on the same day of delivery only. After the delivery day, all sales are final — no exceptions.
                     </p>
                     <div className="mt-6 text-xs font-bold tracking-widest text-gray-300 uppercase">
                         Last Updated — September 2026
