@@ -80,9 +80,16 @@ export async function sendViaResend(
     headers['Idempotency-Key'] = idempotencyKey;
   }
 
+  const toList = Array.isArray(to)
+    ? to.map((addr) => String(addr).trim()).filter(Boolean)
+    : String(to || '')
+        .split(',')
+        .map((addr) => addr.trim())
+        .filter(Boolean);
+
   const body = {
     from,
-    to: Array.isArray(to) ? to : [to],
+    to: toList,
     subject: stripHeaderBreaks(subject, 250),
     html,
     text,
