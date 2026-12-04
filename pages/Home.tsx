@@ -81,7 +81,7 @@ const Home: React.FC = () => {
                         </a>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-8">
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-8">
                         {[
                             { name: 'CJC-IPAMORELIN', series: 'GROWTH', price: '$78.00', image: '/CJC-IPAMORELIN-removebg-preview.png' },
                             { name: 'MOTS-C', series: 'METABOLIC', price: '$85.00', image: '/MOTS-C-removebg-preview.png' },
@@ -92,26 +92,26 @@ const Home: React.FC = () => {
                             const href = productData ? `/peptides/${productData.slug}` : '/peptides';
 
                             return (
-                                <div key={i} className="group bg-gray-50 p-6 lg:p-10 rounded-2xl border border-gray-100 hover:border-black/10 hover:shadow-2xl hover:bg-white transition-all duration-500 flex flex-col">
-                                    <div className="aspect-square bg-white rounded-xl mb-8 lg:mb-10 flex items-center justify-center overflow-hidden border border-gray-50 shadow-inner group-hover:scale-[1.05] transition-all relative p-0">
+                                <div key={i} className="group bg-gray-50 p-3 sm:p-6 lg:p-10 rounded-xl sm:rounded-2xl border border-gray-100 hover:border-black/10 hover:shadow-2xl hover:bg-white transition-all duration-500 flex flex-col min-w-0">
+                                    <div className="aspect-square bg-white rounded-lg sm:rounded-xl mb-3 sm:mb-8 lg:mb-10 flex items-center justify-center overflow-hidden border border-gray-50 shadow-inner group-hover:scale-[1.05] transition-all relative p-0">
                                         <div className="absolute inset-0 bg-gradient-to-br from-gray-50 to-transparent"></div>
-                                        <div className="absolute w-48 h-48 lg:w-64 lg:h-64 bg-gradient-to-br from-gray-100 to-gray-200 rounded-full blur-3xl opacity-50 group-hover:opacity-100 transition-opacity"></div>
+                                        <div className="absolute w-32 h-32 sm:w-48 sm:h-48 lg:w-64 lg:h-64 bg-gradient-to-br from-gray-100 to-gray-200 rounded-full blur-3xl opacity-50 group-hover:opacity-100 transition-opacity"></div>
                                         <img src={product.image} alt={product.name} className="relative z-10 w-full h-full object-contain scale-[1.4] lg:scale-[1.6]" />
                                     </div>
-                                    <div className="flex-1 flex flex-col">
-                                        <div className="flex justify-between items-start mb-4">
-                                            <div>
-                                                <div className="text-[10px] font-black tracking-[0.2em] text-gray-400 uppercase mb-1">{product.series}</div>
-                                                <h4 className="text-2xl font-black text-black uppercase tracking-tight">{product.name}</h4>
+                                    <div className="flex-1 flex flex-col min-w-0">
+                                        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1 sm:gap-2 mb-3 sm:mb-4">
+                                            <div className="min-w-0">
+                                                <div className="text-[9px] sm:text-[10px] font-black tracking-[0.2em] text-gray-400 uppercase mb-0.5 sm:mb-1">{product.series}</div>
+                                                <h4 className="text-sm sm:text-xl lg:text-2xl font-black text-black uppercase tracking-tight break-words leading-tight">{product.name}</h4>
                                             </div>
-                                            <span className="font-black text-black">
+                                            <span className="font-black text-black text-xs sm:text-sm whitespace-nowrap">
                                                 {region === 'EG' ? (productData?.priceEG || product.price) : (productData?.priceWorldwide || product.price)}
                                             </span>
                                         </div>
-                                        <div className="mt-auto pt-6 border-t border-gray-100">
+                                        <div className="mt-auto pt-3 sm:pt-6 border-t border-gray-100">
                                             <Link
                                                 to={href}
-                                                className="block w-full py-4 bg-orange-500 text-white rounded-xl font-black uppercase tracking-[0.15em] text-[10px] hover:bg-orange-600 transition-colors shadow-xl shadow-orange-500/5 text-center"
+                                                className="block w-full py-2.5 sm:py-4 bg-orange-500 text-white rounded-lg sm:rounded-xl font-black uppercase tracking-[0.12em] sm:tracking-[0.15em] text-[9px] sm:text-[10px] hover:bg-orange-600 transition-colors shadow-xl shadow-orange-500/5 text-center"
                                             >
                                                 View product
                                             </Link>
