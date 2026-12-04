@@ -40,16 +40,25 @@ export function getMailConfig(env = process.env) {
   };
 }
 
-function isTimeoutOrNetworkError(err) {
+function isAmbiguousTimeoutOrReset(err) {
   if (!err) return false;
   const name = err.name || '';
   const code = err.code || err.cause?.code || '';
   if (name === 'TimeoutError' || name === 'AbortError') return true;
-  if (['ETIMEDOUT', 'ESOCKETTIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN', 'ENOTFOUND', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].includes(code)) {
+  if (['ETIMEDOUT', 'ESOCKETTIMEDOUT', 'ECONNRESET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].includes(code)) {
     return true;
   }
   const msg = String(err.message || '').toLowerCase();
-  return msg.includes('timeout') || msg.includes('timed out') || msg.includes('aborted') || msg.includes('fetch failed');
+  return msg.includes('timeout') || msg.includes('timed out') || msg.includes('aborted');
+}
+
+function isTimeoutOrNetworkError(err) {
+  if (isAmbiguousTimeoutOrReset(err)) return true;
+  if (!err) return false;
+  const code = err.code || err.cause?.code || '';
+  if (['ECONNREFUSED', 'EAI_AGAIN', 'ENOTFOUND'].includes(code)) return true;
+  const msg = String(err.message || '').toLowerCase();
+  return msg.includes('fetch failed');
 }
 
 /**
@@ -223,7 +232,7 @@ export async function sendViaSmtp(
         errorMessage: err.message || 'SMTP authentication unsuccessful',
       };
     }
-    const unknown = isTimeoutOrNetworkError(err);
+    const unknown = isAmbiguousTimeoutOrReset(err);
     return {
       outcome: unknown ? 'UNKNOWN' : 'FAILED',
       provider: 'smtp',
@@ -236,9 +245,11 @@ export async function sendViaSmtp(
 
 /**
  * Primary mail entry point used by checkout, contact, inquiry, and retry routes.
- * Enforces safe fallback rules:
- * - Never falls back to SMTP when Resend returns ACCEPTED or UNKNOWN.
- * - Only falls back to SMTP on definitive Resend FAILED when SMTP_FALLBACK_ENABLED=true.
+ * Uses SMTP as the primary provider and falls back to Resend when SMTP
+ * definitively fails:
+ * - If SMTP returns ACCEPTED, returns immediately.
+ * - If SMTP returns UNKNOWN (timeout/reset after connect), does NOT fall back to Resend to avoid duplicates.
+ * - If SMTP definitively fails (e.g. 535 auth error, connection refused) or is not configured, falls back to Resend.
  */
 export async function sendEmail(
   { to, replyTo, subject, html, text, idempotencyKey },
@@ -246,7 +257,7 @@ export async function sendEmail(
 ) {
   const config = getMailConfig(env);
 
-  if (!config.hasResend && !(config.smtpFallbackEnabled && config.hasSmtp)) {
+  if (!config.hasSmtp && !config.hasResend) {
     return {
       outcome: 'FAILED',
       provider: 'none',
@@ -258,8 +269,27 @@ export async function sendEmail(
 
   let primaryResult = null;
 
+  if (config.hasSmtp) {
+    primaryResult = await sendViaSmtp(
+      {
+        to,
+        from: config.fromEmail || config.smtp.user,
+        replyTo,
+        subject,
+        html,
+        text,
+      },
+      { smtp: config.smtp, timeoutMs, nodemailerImpl },
+    );
+
+    if (primaryResult.outcome === 'ACCEPTED' || primaryResult.outcome === 'UNKNOWN') {
+      return primaryResult;
+    }
+  }
+
+  // Only reached when SMTP definitively failed (e.g. 535 auth error) or SMTP isn't configured
   if (config.hasResend) {
-    primaryResult = await sendViaResend(
+    const fallbackResult = await sendViaResend(
       {
         to,
         from: config.fromEmail,
@@ -272,25 +302,6 @@ export async function sendEmail(
       { apiKey: config.resendApiKey, timeoutMs, fetchImpl },
     );
 
-    if (primaryResult.outcome === 'ACCEPTED' || primaryResult.outcome === 'UNKNOWN') {
-      return primaryResult;
-    }
-  }
-
-  // Only reached when Resend definitively rejected (FAILED) or Resend isn't configured
-  if (config.smtpFallbackEnabled && config.hasSmtp) {
-    const fallbackResult = await sendViaSmtp(
-      {
-        to,
-        from: config.fromEmail || config.smtp.user,
-        replyTo,
-        subject,
-        html,
-        text,
-      },
-      { smtp: config.smtp, timeoutMs, nodemailerImpl },
-    );
-
     if (fallbackResult.outcome === 'ACCEPTED') {
       return fallbackResult;
     }
@@ -298,7 +309,7 @@ export async function sendEmail(
     return {
       ...fallbackResult,
       errorMessage: primaryResult
-        ? `Resend: ${primaryResult.errorMessage}; SMTP fallback: ${fallbackResult.errorMessage}`
+        ? `SMTP: ${primaryResult.errorMessage}; Resend fallback: ${fallbackResult.errorMessage}`
         : fallbackResult.errorMessage,
     };
   }

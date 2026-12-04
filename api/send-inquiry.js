@@ -53,7 +53,7 @@ export function createSendInquiryHandler(deps = {}) {
 
     const env = getEnv();
     const mailConfig = getMailConfig(env);
-    if (!mailConfig.hasResend && !(mailConfig.smtpFallbackEnabled && mailConfig.hasSmtp)) {
+    if (!mailConfig.hasSmtp && !mailConfig.hasResend) {
       return res.status(500).json({ success: false, error: 'Email transport is not configured on the server.' });
     }
 

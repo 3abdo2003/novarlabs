@@ -420,9 +420,10 @@ test('6. Resend authentication failure still confirms persisted order and marks 
   assert.equal(sheets.orders.size, 1);
 });
 
-test('7. Resend timeout yields UNKNOWN and NEVER falls back to SMTP even when SMTP_FALLBACK_ENABLED=true', async () => {
-  let smtpCalled = false;
-  const result = await sendEmail(
+test('7. SMTP 535 auth failure safely falls back to Resend; SMTP timeout yields UNKNOWN and NEVER falls back to Resend', async () => {
+  // 7a. SMTP 535 auth failure -> Resend fallback succeeds
+  let resendCalledOnAuthErr = false;
+  const fallbackOk = await sendEmail(
     {
       to: 'customer@example.com',
       subject: 'Test',
@@ -432,27 +433,78 @@ test('7. Resend timeout yields UNKNOWN and NEVER falls back to SMTP even when SM
     },
     {
       env: createBaseEnv({
-        SMTP_FALLBACK_ENABLED: 'true',
         SMTP_HOST: 'smtp.office365.com',
         SMTP_USER: 'support@novaralabs.eu',
         SMTP_PASS: 'secret',
       }),
-      fetchImpl: async () => {
-        const err = new Error('The operation timed out');
-        err.name = 'TimeoutError';
-        throw err;
-      },
       nodemailerImpl: {
         createTransport() {
-          smtpCalled = true;
-          return { sendMail: async () => ({ messageId: 'smtp-1' }) };
+          return {
+            sendMail: async () => {
+              const err = new Error('535 5.7.139 Authentication unsuccessful');
+              err.code = 'EAUTH';
+              err.responseCode = 535;
+              throw err;
+            },
+          };
         },
+      },
+      fetchImpl: async () => {
+        resendCalledOnAuthErr = true;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: 'resend_fallback_123' }),
+        };
       },
     },
   );
 
-  assert.equal(result.outcome, 'UNKNOWN');
-  assert.equal(smtpCalled, false);
+  assert.equal(resendCalledOnAuthErr, true);
+  assert.equal(fallbackOk.outcome, 'ACCEPTED');
+  assert.equal(fallbackOk.provider, 'resend');
+  assert.equal(fallbackOk.messageId, 'resend_fallback_123');
+
+  // 7b. SMTP timeout -> UNKNOWN, Resend fallback MUST NOT be called
+  let resendCalledOnTimeout = false;
+  const timeoutResult = await sendEmail(
+    {
+      to: 'customer@example.com',
+      subject: 'Test',
+      html: '<p>Test</p>',
+      text: 'Test',
+      idempotencyKey: 'EG-2026-00001-customer-2',
+    },
+    {
+      env: createBaseEnv({
+        SMTP_HOST: 'smtp.office365.com',
+        SMTP_USER: 'support@novaralabs.eu',
+        SMTP_PASS: 'secret',
+      }),
+      nodemailerImpl: {
+        createTransport() {
+          return {
+            sendMail: async () => {
+              const err = new Error('Connection timed out');
+              err.code = 'ETIMEDOUT';
+              throw err;
+            },
+          };
+        },
+      },
+      fetchImpl: async () => {
+        resendCalledOnTimeout = true;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: 'should_not_send' }),
+        };
+      },
+    },
+  );
+
+  assert.equal(timeoutResult.outcome, 'UNKNOWN');
+  assert.equal(resendCalledOnTimeout, false);
 });
 
 test('8. Owner email succeeds while customer email fails -> order confirmed, only customer retried later', async () => {
