@@ -1,4 +1,4 @@
-import { getMailConfig, sendEmail, sendSmtpDownAlert } from './_lib/mailer.js';
+import { getMailConfig, sendEmail, sendGraphDownAlert } from './_lib/mailer.js';
 import { buildContactEmail } from './_lib/templates.js';
 import {
   checkRateLimit,
@@ -47,7 +47,7 @@ export function createSendContactHandler(deps = {}) {
 
     const env = getEnv();
     const mailConfig = getMailConfig(env);
-    if (!mailConfig.hasSmtp && !mailConfig.hasResend) {
+    if (!mailConfig.hasGraph && !mailConfig.hasResend) {
       return res.status(500).json({ success: false, error: 'Email transport is not configured on the server.' });
     }
 
@@ -60,7 +60,7 @@ export function createSendContactHandler(deps = {}) {
         html: emailContent.html,
         text: emailContent.text,
       },
-      { env, fetchImpl: deps.fetchImpl, nodemailerImpl: deps.nodemailerImpl },
+      { env, fetchImpl: deps.fetchImpl },
     );
 
     if (result.outcome !== 'ACCEPTED') {
@@ -74,7 +74,7 @@ export function createSendContactHandler(deps = {}) {
 
     if (result.usedFallback) {
       try {
-        await sendSmtpDownAlert(
+        await sendGraphDownAlert(
           {
             context: 'Contact Form',
             primaryErrorCategory: result.primaryErrorCategory,

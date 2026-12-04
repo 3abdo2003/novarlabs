@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 import { getCatalog, validateAndPriceOrderItems } from '../api/_lib/catalog.js';
-import { sendEmail, sendViaResend } from '../api/_lib/mailer.js';
+import { _clearGraphTokenCacheForTests, sendEmail, sendViaResend } from '../api/_lib/mailer.js';
 import { callSheetsAction } from '../api/_lib/sheets.js';
 import { _resetRateLimitForTests } from '../api/_lib/security.js';
 import { createPlaceOrderHandler } from '../api/place-order.js';
@@ -226,6 +226,7 @@ function validOrderBody(overrides = {}) {
 
 test.beforeEach(() => {
   _resetRateLimitForTests();
+  _clearGraphTokenCacheForTests();
 });
 
 test('1. Authoritative catalog loads from shared data/catalog.js and validates prices/variants', () => {
@@ -420,169 +421,193 @@ test('6. Resend authentication failure still confirms persisted order and marks 
   assert.equal(sheets.orders.size, 1);
 });
 
-test('7. Pre-DATA SMTP failures/timeouts fall back to Resend + alert support; post-DATA SMTP timeout yields UNKNOWN without fallback', async () => {
-  // 7a. SMTP 535 auth failure -> Resend fallback succeeds
-  let resendCalledOnAuthErr = false;
-  const fallbackOk = await sendEmail(
+test('7. Microsoft Graph OAuth/202, fallback on definitive rejections + alert, and UNKNOWN non-fallback protection', async () => {
+  const graphEnv = createBaseEnv({
+    MS_TENANT_ID: 'tenant-123',
+    MS_CLIENT_ID: 'client-123',
+    MS_CLIENT_SECRET: 'secret-123',
+    MS_SENDER_EMAIL: 'support@novaralabs.eu',
+  });
+
+  // 7a. OAuth token acquisition + caching + HTTP 202 ACCEPTED + multiple recipients + replyTo (Resend NOT called)
+  let tokenCalls = 0;
+  let sendMailCalls = 0;
+  let resendCalls = 0;
+  let capturedSendBody = null;
+
+  const fetch7a = async (url, opts) => {
+    if (String(url).includes('/oauth2/v2.0/token')) {
+      tokenCalls += 1;
+      assert.equal(opts.method, 'POST');
+      assert.match(opts.body, /grant_type=client_credentials/);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ access_token: 'graph_tok_abc', expires_in: 3600 }),
+      };
+    }
+    if (String(url).includes('/sendMail')) {
+      sendMailCalls += 1;
+      capturedSendBody = JSON.parse(opts.body);
+      return {
+        ok: true,
+        status: 202,
+        headers: { get: (h) => (h === 'request-id' ? 'req-202-id' : null) },
+      };
+    }
+    resendCalls += 1;
+    return { ok: true, status: 200, json: async () => ({ id: 'unexpected_resend' }) };
+  };
+
+  const ok1 = await sendEmail(
+    {
+      to: 'owner@novaralabs.eu, support@novaralabs.eu',
+      replyTo: 'buyer@example.com',
+      subject: 'Order #1',
+      html: '<p>Hello HTML</p>',
+      text: 'Hello Text',
+    },
+    { env: graphEnv, fetchImpl: fetch7a },
+  );
+  const ok2 = await sendEmail(
+    {
+      to: 'buyer@example.com',
+      subject: 'Order #1 Confirmation',
+      text: 'Plain text only',
+    },
+    { env: graphEnv, fetchImpl: fetch7a },
+  );
+
+  assert.equal(ok1.outcome, 'ACCEPTED');
+  assert.equal(ok1.provider, 'microsoft_graph');
+  assert.equal(ok1.messageId, 'req-202-id');
+  assert.equal(ok2.outcome, 'ACCEPTED');
+  assert.equal(tokenCalls, 1, 'OAuth token should be cached across calls');
+  assert.equal(sendMailCalls, 2);
+  assert.equal(resendCalls, 0);
+  assert.equal(capturedSendBody.message.body.contentType, 'Text');
+
+  // 7b. Graph OAuth invalid_client -> Resend fallback succeeds
+  _clearGraphTokenCacheForTests();
+  let resendCalledOnOAuthFail = false;
+  const oauthFallback = await sendEmail(
     {
       to: 'customer@example.com',
       subject: 'Test',
       html: '<p>Test</p>',
       text: 'Test',
-      idempotencyKey: 'EG-2026-00001-customer-1',
+      idempotencyKey: 'EG-2026-00001-customer-oauth',
     },
     {
-      env: createBaseEnv({
-        SMTP_HOST: 'smtp.office365.com',
-        SMTP_USER: 'support@novaralabs.eu',
-        SMTP_PASS: 'secret',
-      }),
-      nodemailerImpl: {
-        createTransport() {
+      env: graphEnv,
+      fetchImpl: async (url) => {
+        if (String(url).includes('/oauth2/v2.0/token')) {
           return {
-            sendMail: async () => {
-              const err = new Error('535 5.7.139 Authentication unsuccessful');
-              err.code = 'EAUTH';
-              err.responseCode = 535;
-              throw err;
-            },
+            ok: false,
+            status: 401,
+            json: async () => ({ error: 'invalid_client', error_description: 'Bad secret' }),
           };
-        },
-      },
-      fetchImpl: async () => {
-        resendCalledOnAuthErr = true;
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ id: 'resend_fallback_123' }),
-        };
+        }
+        resendCalledOnOAuthFail = true;
+        return { ok: true, status: 200, json: async () => ({ id: 'resend_after_oauth_err' }) };
       },
     },
   );
+  assert.equal(resendCalledOnOAuthFail, true);
+  assert.equal(oauthFallback.outcome, 'ACCEPTED');
+  assert.equal(oauthFallback.provider, 'resend');
+  assert.equal(oauthFallback.usedFallback, true);
+  assert.equal(oauthFallback.primaryErrorCategory, 'GRAPH_INVALID_CREDENTIALS');
 
-  assert.equal(resendCalledOnAuthErr, true);
-  assert.equal(fallbackOk.outcome, 'ACCEPTED');
-  assert.equal(fallbackOk.provider, 'resend');
-  assert.equal(fallbackOk.usedFallback, true);
-  assert.equal(fallbackOk.messageId, 'resend_fallback_123');
-
-  // 7b. Pre-DATA SMTP connection/greeting timeout (command: 'CONN') -> Resend fallback succeeds
-  let resendCalledOnConnectTimeout = false;
-  const connectTimeoutFallback = await sendEmail(
+  // 7c. Graph 429 with Retry-After -> Resend fallback succeeds
+  _clearGraphTokenCacheForTests();
+  let resendCalledOn429 = false;
+  const rateLimitFallback = await sendEmail(
     {
       to: 'customer@example.com',
       subject: 'Test',
       html: '<p>Test</p>',
       text: 'Test',
-      idempotencyKey: 'EG-2026-00001-customer-2',
+      idempotencyKey: 'EG-2026-00001-customer-429',
     },
     {
-      env: createBaseEnv({
-        SMTP_HOST: 'smtp.office365.com',
-        SMTP_USER: 'support@novaralabs.eu',
-        SMTP_PASS: 'secret',
-      }),
-      nodemailerImpl: {
-        createTransport() {
+      env: graphEnv,
+      fetchImpl: async (url) => {
+        if (String(url).includes('/oauth2/v2.0/token')) {
+          return { ok: true, status: 200, json: async () => ({ access_token: 'tok', expires_in: 3600 }) };
+        }
+        if (String(url).includes('/sendMail')) {
           return {
-            sendMail: async () => {
-              const err = new Error('Timeout');
-              err.code = 'ETIMEDOUT';
-              err.command = 'CONN';
-              throw err;
-            },
+            ok: false,
+            status: 429,
+            headers: { get: (h) => (h === 'retry-after' ? '15' : null) },
+            json: async () => ({ error: { code: 'ApplicationThrottled', message: 'Too many requests' } }),
           };
-        },
-      },
-      fetchImpl: async () => {
-        resendCalledOnConnectTimeout = true;
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ id: 'resend_after_conn_timeout' }),
-        };
+        }
+        resendCalledOn429 = true;
+        return { ok: true, status: 200, json: async () => ({ id: 'resend_after_429' }) };
       },
     },
   );
+  assert.equal(resendCalledOn429, true);
+  assert.equal(rateLimitFallback.outcome, 'ACCEPTED');
+  assert.equal(rateLimitFallback.usedFallback, true);
+  assert.equal(rateLimitFallback.primaryErrorCategory, 'GRAPH_RATE_LIMIT');
 
-  assert.equal(resendCalledOnConnectTimeout, true);
-  assert.equal(connectTimeoutFallback.outcome, 'ACCEPTED');
-  assert.equal(connectTimeoutFallback.usedFallback, true);
-
-  // 7c. Post-DATA SMTP timeout -> UNKNOWN, Resend fallback MUST NOT be called
-  let resendCalledOnDataTimeout = false;
+  // 7d. Graph sendMail timeout -> UNKNOWN, Resend fallback MUST NOT be called
+  _clearGraphTokenCacheForTests();
+  let resendCalledOnGraphTimeout = false;
   const timeoutResult = await sendEmail(
     {
       to: 'customer@example.com',
       subject: 'Test',
       html: '<p>Test</p>',
       text: 'Test',
-      idempotencyKey: 'EG-2026-00001-customer-3',
+      idempotencyKey: 'EG-2026-00001-customer-timeout',
     },
     {
-      env: createBaseEnv({
-        SMTP_HOST: 'smtp.office365.com',
-        SMTP_USER: 'support@novaralabs.eu',
-        SMTP_PASS: 'secret',
-      }),
-      nodemailerImpl: {
-        createTransport() {
-          return {
-            sendMail: async () => {
-              const err = new Error('Socket timeout during DATA');
-              err.code = 'ETIMEDOUT';
-              err.command = 'DATA';
-              throw err;
-            },
-          };
-        },
-      },
-      fetchImpl: async () => {
-        resendCalledOnDataTimeout = true;
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ id: 'should_not_send' }),
-        };
+      env: graphEnv,
+      fetchImpl: async (url) => {
+        if (String(url).includes('/oauth2/v2.0/token')) {
+          return { ok: true, status: 200, json: async () => ({ access_token: 'tok', expires_in: 3600 }) };
+        }
+        if (String(url).includes('/sendMail')) {
+          const err = new Error('The operation timed out');
+          err.name = 'TimeoutError';
+          throw err;
+        }
+        resendCalledOnGraphTimeout = true;
+        return { ok: true, status: 200, json: async () => ({ id: 'should_not_send' }) };
       },
     },
   );
-
   assert.equal(timeoutResult.outcome, 'UNKNOWN');
-  assert.equal(resendCalledOnDataTimeout, false);
+  assert.equal(timeoutResult.provider, 'microsoft_graph');
+  assert.equal(resendCalledOnGraphTimeout, false);
 
-  // 7d. End-to-end place-order when SMTP fails on CONN -> Resend delivers order emails AND sends 1 SMTP-down alert
+  // 7e. End-to-end place-order when Graph returns 403 -> Resend delivers order emails AND sends 1 Graph-down alert
+  _clearGraphTokenCacheForTests();
   const sheets = createStatefulSheetsHarness();
   const resendPayloads = [];
   const orderHandler = createPlaceOrderHandler({
-    getEnv: () =>
-      createBaseEnv({
-        SMTP_HOST: 'smtp.office365.com',
-        SMTP_USER: 'support@novaralabs.eu',
-        SMTP_PASS: 'secret',
-      }),
+    getEnv: () => graphEnv,
     createOrGetOrder: sheets.createOrGetOrder,
     updateEmailStatus: sheets.updateEmailStatus,
-    nodemailerImpl: {
-      createTransport() {
+    fetchImpl: async (url, opts) => {
+      if (String(url).includes('/oauth2/v2.0/token')) {
+        return { ok: true, status: 200, json: async () => ({ access_token: 'tok', expires_in: 3600 }) };
+      }
+      if (String(url).includes('/sendMail')) {
         return {
-          sendMail: async () => {
-            const err = new Error('Greeting never received');
-            err.code = 'ETIMEDOUT';
-            err.command = 'CONN';
-            throw err;
-          },
+          ok: false,
+          status: 403,
+          headers: { get: () => null },
+          json: async () => ({ error: { code: 'ErrorAccessDenied', message: 'Access denied' } }),
         };
-      },
-    },
-    fetchImpl: async (_url, opts) => {
+      }
       const body = JSON.parse(opts.body);
       resendPayloads.push(body);
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ id: `re_${resendPayloads.length}` }),
-      };
+      return { ok: true, status: 200, json: async () => ({ id: `re_${resendPayloads.length}` }) };
     },
     sendOperationalAlert: async () => ({ sent: false }),
   });
@@ -592,12 +617,11 @@ test('7. Pre-DATA SMTP failures/timeouts fall back to Resend + alert support; po
   assert.equal(orderRes.statusCode, 200);
   assert.equal(orderRes.body.ownerEmailStatus, 'Accepted');
   assert.equal(orderRes.body.customerEmailStatus, 'Accepted');
-  // 2 order emails + 1 SMTP-down alert email to support@novaralabs.eu
   assert.equal(resendPayloads.length, 3);
-  const alertMail = resendPayloads.find((p) => p.subject.includes('SMTP is down'));
+  const alertMail = resendPayloads.find((p) => p.subject.includes('Microsoft Graph API failed'));
   assert.ok(alertMail);
   assert.ok(alertMail.to.includes('support@novaralabs.eu'));
-  assert.match(alertMail.text, /contact the developer/i);
+  assert.match(alertMail.text, /Microsoft Entra|Graph API/i);
 });
 
 test('8. Owner email succeeds while customer email fails -> order confirmed, only customer retried later', async () => {

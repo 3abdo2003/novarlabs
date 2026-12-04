@@ -1,5 +1,5 @@
 import { formatPriceEG, getCatalog, validateAndPriceOrderItems } from './_lib/catalog.js';
-import { getMailConfig, sendEmail, sendSmtpDownAlert } from './_lib/mailer.js';
+import { getMailConfig, sendEmail, sendGraphDownAlert } from './_lib/mailer.js';
 import { createOrGetOrder, updateEmailStatus } from './_lib/sheets.js';
 import { buildOrderEmails } from './_lib/templates.js';
 import { sendOperationalAlert } from './_lib/alerts.js';
@@ -23,7 +23,7 @@ export function createPlaceOrderHandler(deps = {}) {
   const createOrderFn = deps.createOrGetOrder || createOrGetOrder;
   const updateStatusFn = deps.updateEmailStatus || updateEmailStatus;
   const sendEmailFn = deps.sendEmail || sendEmail;
-  const sendSmtpDownAlertFn = deps.sendSmtpDownAlert || sendSmtpDownAlert;
+  const sendGraphDownAlertFn = deps.sendGraphDownAlert || sendGraphDownAlert;
   const alertFn = deps.sendOperationalAlert || sendOperationalAlert;
   const getEnv = deps.getEnv || (() => process.env);
 
@@ -227,7 +227,7 @@ export function createPlaceOrderHandler(deps = {}) {
           text: emails.owner.text,
           idempotencyKey: `${orderId}-owner-1`,
         },
-        { env, fetchImpl: deps.fetchImpl, nodemailerImpl: deps.nodemailerImpl },
+        { env, fetchImpl: deps.fetchImpl },
       ),
       sendEmailFn(
         {
@@ -238,7 +238,7 @@ export function createPlaceOrderHandler(deps = {}) {
           text: emails.customer.text,
           idempotencyKey: `${orderId}-customer-1`,
         },
-        { env, fetchImpl: deps.fetchImpl, nodemailerImpl: deps.nodemailerImpl },
+        { env, fetchImpl: deps.fetchImpl },
       ),
     ]);
 
@@ -317,7 +317,7 @@ export function createPlaceOrderHandler(deps = {}) {
     const fallbackTrigger = [ownerResult, customerResult].find((r) => r?.usedFallback);
     if (fallbackTrigger) {
       try {
-        await sendSmtpDownAlertFn(
+        await sendGraphDownAlertFn(
           {
             orderId,
             context: 'Place Order',
@@ -329,7 +329,7 @@ export function createPlaceOrderHandler(deps = {}) {
       } catch (alertErr) {
         logStructured('warn', {
           orderId,
-          stage: 'smtp_down_alert',
+          stage: 'graph_down_alert',
           errorCategory: 'ALERT_FAILED',
           message: alertErr?.message,
         });

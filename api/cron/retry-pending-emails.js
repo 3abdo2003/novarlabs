@@ -1,4 +1,4 @@
-import { getMailConfig, sendEmail, sendSmtpDownAlert } from '../_lib/mailer.js';
+import { getMailConfig, sendEmail, sendGraphDownAlert } from '../_lib/mailer.js';
 import { claimPendingRetries, updateEmailStatus } from '../_lib/sheets.js';
 import { buildOrderEmails } from '../_lib/templates.js';
 import { sendOperationalAlert } from '../_lib/alerts.js';
@@ -12,7 +12,7 @@ export function createRetryPendingEmailsHandler(deps = {}) {
   const claimRetriesFn = deps.claimPendingRetries || claimPendingRetries;
   const updateStatusFn = deps.updateEmailStatus || updateEmailStatus;
   const sendEmailFn = deps.sendEmail || sendEmail;
-  const sendSmtpDownAlertFn = deps.sendSmtpDownAlert || sendSmtpDownAlert;
+  const sendGraphDownAlertFn = deps.sendGraphDownAlert || sendGraphDownAlert;
   const alertFn = deps.sendOperationalAlert || sendOperationalAlert;
   const getEnv = deps.getEnv || (() => process.env);
 
@@ -125,7 +125,6 @@ export function createRetryPendingEmailsHandler(deps = {}) {
         const result = await sendEmailFn(mailPayload, {
           env,
           fetchImpl: deps.fetchImpl,
-          nodemailerImpl: deps.nodemailerImpl,
         });
         if (result?.usedFallback && !fallbackTrigger) {
           fallbackTrigger = result;
@@ -181,7 +180,7 @@ export function createRetryPendingEmailsHandler(deps = {}) {
 
       if (fallbackTrigger) {
         try {
-          await sendSmtpDownAlertFn(
+          await sendGraphDownAlertFn(
             {
               orderId: order.orderId,
               context: 'Scheduled Email Retry',
