@@ -5,6 +5,8 @@ import { useCart } from '../context/CartContext';
 import { useRegion } from '../context/RegionContext';
 import { useMessage } from '../context/MessageContext';
 import { parsePrice } from '../products';
+import PhoneInput from '../components/PhoneInput';
+import { validatePhoneInput } from '../lib/phone-utils.js';
 
 type PaymentMethod = 'INSTAPAY' | 'COD' | 'CARD';
 
@@ -45,6 +47,9 @@ const Checkout: React.FC = () => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [phoneCountry, setPhoneCountry] = useState('EG');
+  const [phoneSubmitAttempted, setPhoneSubmitAttempted] = useState(false);
 
   const subtotal = items.reduce((sum, i) => {
     const pStr = region === 'EG' ? (i.selectedPrice || i.product.priceEG) : i.product.priceWorldwide;
@@ -133,14 +138,16 @@ const Checkout: React.FC = () => {
 
             const name = String(fd.get('name') || '').trim();
             const email = String(fd.get('email') || '').trim();
-            const phone = String(fd.get('phone') || '').trim();
             const address1 = String(fd.get('address1') || '').trim();
             const address2 = String(fd.get('address2') || '').trim();
             const city = String(fd.get('city') || '').trim();
             const governorate = String(fd.get('governorate') || '').trim();
             const notes = String(fd.get('notes') || '').trim();
 
-            if (!name || !email || !phone || !address1 || !city || !governorate) {
+            setPhoneSubmitAttempted(true);
+            const phoneValidation = validatePhoneInput(phoneInput, phoneCountry, { required: true });
+
+            if (!name || !email || !address1 || !city || !governorate) {
               showMessage({
                 variant: 'error',
                 title: 'Missing information',
@@ -149,6 +156,12 @@ const Checkout: React.FC = () => {
               });
               return;
             }
+
+            if (!phoneValidation.valid || !phoneValidation.e164) {
+              return;
+            }
+
+            const phone = phoneValidation.e164;
 
             try {
               setIsSubmitting(true);
@@ -242,14 +255,19 @@ const Checkout: React.FC = () => {
                   />
                 </div>
                 <div className="md:col-span-2 space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-gray-400 ml-1">Phone</label>
-                  <input
+                  <label htmlFor="checkout-phone" className="text-[10px] font-bold uppercase tracking-widest text-gray-400 ml-1">Phone</label>
+                  <PhoneInput
+                    id="checkout-phone"
                     name="phone"
-                    type="tel"
+                    value={phoneInput}
+                    onChange={(val, meta) => {
+                      setPhoneInput(val);
+                      setPhoneCountry(meta.country);
+                    }}
                     required
-                    maxLength={50}
-                    className="w-full bg-gray-50 border border-gray-100 rounded-xl px-5 py-3.5 text-sm font-medium focus:outline-none focus:border-orange-500/50 transition-all placeholder:text-gray-300"
-                    placeholder="+20 1X XXX XXXX"
+                    showError={phoneSubmitAttempted}
+                    defaultCountry="EG"
+                    surface="gray"
                   />
                 </div>
               </div>

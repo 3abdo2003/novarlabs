@@ -10,6 +10,7 @@ import {
   logStructured,
   safeStr,
 } from './_lib/security.js';
+import { validatePhoneInput } from '../lib/phone-utils.js';
 
 function mapOutcomeToSheetStatus(outcome) {
   if (outcome === 'ACCEPTED') return 'Accepted';
@@ -48,7 +49,7 @@ export function createPlaceOrderHandler(deps = {}) {
 
     const name = safeStr(customerRaw.name, 100);
     const email = safeStr(customerRaw.email, 100);
-    const phone = safeStr(customerRaw.phone, 50);
+    const phoneRaw = safeStr(customerRaw.phone, 50);
 
     const address1 = safeStr(shippingRaw.address1, 250);
     const address2 = safeStr(shippingRaw.address2, 250);
@@ -70,9 +71,18 @@ export function createPlaceOrderHandler(deps = {}) {
       });
     }
 
-    if (!name || !email || !phone || !address1 || !city || !governorate) {
+    if (!name || !email || !phoneRaw || !address1 || !city || !governorate) {
       return res.status(400).json({ success: false, error: 'Missing required fields' });
     }
+
+    const phoneValidation = validatePhoneInput(phoneRaw, 'EG', { required: true });
+    if (!phoneValidation.valid || !phoneValidation.e164) {
+      return res.status(400).json({
+        success: false,
+        error: phoneValidation.error || 'Please check the phone number and try again.',
+      });
+    }
+    const phone = phoneValidation.e164;
 
     if (!isValidEmail(email)) {
       return res.status(400).json({ success: false, error: 'Please provide a valid email address' });

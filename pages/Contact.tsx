@@ -1,11 +1,16 @@
 import React, { useState } from 'react';
 import { Mail, Phone, MapPin, Send, MessageSquare } from 'lucide-react';
 import { useMessage } from '../context/MessageContext';
+import PhoneInput from '../components/PhoneInput';
+import { validatePhoneInput } from '../lib/phone-utils.js';
 
 const Contact: React.FC = () => {
     const { showMessage } = useMessage();
     const [reason, setReason] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [phoneInput, setPhoneInput] = useState('');
+    const [phoneCountry, setPhoneCountry] = useState('EG');
+    const [phoneSubmitAttempted, setPhoneSubmitAttempted] = useState(false);
 
     const contactReasons = [
         'General Inquiry',
@@ -75,8 +80,14 @@ const Contact: React.FC = () => {
                                 const formData = new FormData(form);
                                 const name = (formData.get('name') as string)?.trim();
                                 const email = (formData.get('email') as string)?.trim();
-                                const phone = (formData.get('phone') as string)?.trim();
                                 const message = (formData.get('message') as string)?.trim();
+
+                                setPhoneSubmitAttempted(true);
+                                const phoneValidation = validatePhoneInput(phoneInput, phoneCountry, { required: false });
+                                if (!phoneValidation.valid) {
+                                    return;
+                                }
+                                const phone = phoneValidation.e164 || '';
 
                                 if (!name || !email || !message || !reason) {
                                     showMessage({
@@ -110,6 +121,8 @@ const Contact: React.FC = () => {
 
                                     form.reset();
                                     setReason('');
+                                    setPhoneInput('');
+                                    setPhoneSubmitAttempted(false);
                                     showMessage({
                                         variant: 'success',
                                         title: 'Message sent',
@@ -151,12 +164,19 @@ const Contact: React.FC = () => {
                                     />
                                 </div>
                                 <div className="space-y-3 md:col-span-2 lg:col-span-1 xl:col-span-2">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-4">Phone Number</label>
-                                    <input
-                                        type="tel"
+                                    <label htmlFor="contact-phone" className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-4">Phone Number (Optional)</label>
+                                    <PhoneInput
+                                        id="contact-phone"
                                         name="phone"
-                                        placeholder="+1 (555) 000-0000"
-                                        className="w-full bg-white border border-gray-100 rounded-xl px-6 lg:px-8 py-4 lg:py-5 text-sm font-medium focus:outline-none focus:border-orange-500 transition-all"
+                                        value={phoneInput}
+                                        onChange={(val, meta) => {
+                                            setPhoneInput(val);
+                                            setPhoneCountry(meta.country);
+                                        }}
+                                        required={false}
+                                        showError={phoneSubmitAttempted}
+                                        defaultCountry="EG"
+                                        surface="white"
                                     />
                                 </div>
                             </div>

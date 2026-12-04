@@ -317,6 +317,15 @@ function generateSequentialOrderId_(region) {
   return (region || 'EG') + '-' + year + '-' + padded;
 }
 
+function safeSheetText_(val) {
+  var s = String(val == null ? '' : val);
+  if (!s) return '';
+  if (/^[=+\-@]/.test(s)) {
+    return "'" + s;
+  }
+  return s;
+}
+
 function rowToOrderObj_(rowValues) {
   var items = [];
   try {
@@ -330,9 +339,9 @@ function rowToOrderObj_(rowValues) {
     idempotencyKey: String(rowValues[COL.IDEMPOTENCY_KEY - 1] || ''),
     createdAt: String(rowValues[COL.CREATED_AT - 1] || ''),
     customer: {
-      name: String(rowValues[COL.CUSTOMER_NAME - 1] || ''),
-      email: String(rowValues[COL.CUSTOMER_EMAIL - 1] || ''),
-      phone: String(rowValues[COL.CUSTOMER_PHONE - 1] || '')
+      name: String(rowValues[COL.CUSTOMER_NAME - 1] || '').replace(/^'/, ''),
+      email: String(rowValues[COL.CUSTOMER_EMAIL - 1] || '').replace(/^'/, ''),
+      phone: String(rowValues[COL.CUSTOMER_PHONE - 1] || '').replace(/^'/, '')
     },
     shippingAddress: String(rowValues[COL.SHIPPING_ADDRESS - 1] || ''),
     region: String(rowValues[COL.REGION - 1] || ''),
@@ -399,13 +408,13 @@ function handleCreateOrGetOrder_(ordersSheet, eventsSheet, order) {
     orderId,
     String(order.idempotencyKey),
     nowIso,
-    String(order.customer.name || ''),
-    String(order.customer.email || ''),
-    String(order.customer.phone || ''),
-    String(order.shippingAddress || ''),
+    safeSheetText_(order.customer.name || ''),
+    safeSheetText_(order.customer.email || ''),
+    safeSheetText_(order.customer.phone || ''),
+    safeSheetText_(order.shippingAddress || ''),
     String(order.region || 'EG'),
     String(order.paymentMethod || 'COD'),
-    String(order.orderItemsText || ''),
+    safeSheetText_(order.orderItemsText || ''),
     Number(order.subtotal || 0),
     Number(order.shippingCost || 0),
     Number(order.total || 0),
@@ -429,6 +438,13 @@ function handleCreateOrGetOrder_(ordersSheet, eventsSheet, order) {
   ];
 
   ordersSheet.appendRow(row);
+  var insertedRow = ordersSheet.getLastRow();
+  if (typeof ordersSheet.getRange === 'function') {
+    var phoneRange = ordersSheet.getRange(insertedRow, COL.CUSTOMER_PHONE);
+    if (phoneRange && typeof phoneRange.setNumberFormat === 'function') {
+      phoneRange.setNumberFormat('@');
+    }
+  }
   appendEvent_(eventsSheet, orderId, 'system', 'sheets', 'ORDER_CREATED', '', 'Order persisted');
   SpreadsheetApp.flush();
 

@@ -7,6 +7,7 @@ import {
   logStructured,
   safeStr,
 } from './_lib/security.js';
+import { validatePhoneInput } from '../lib/phone-utils.js';
 
 export function createSendContactHandler(deps = {}) {
   const sendEmailFn = deps.sendEmail || sendEmail;
@@ -26,7 +27,7 @@ export function createSendContactHandler(deps = {}) {
     const body = req.body || {};
     const name = safeStr(body.name, 100);
     const email = safeStr(body.email, 100);
-    const phone = safeStr(body.phone, 50);
+    const phoneRaw = safeStr(body.phone, 50);
     const reason = safeStr(body.reason, 120);
     const message = safeStr(body.message, 3000);
 
@@ -37,6 +38,12 @@ export function createSendContactHandler(deps = {}) {
     if (!isValidEmail(email)) {
       return res.status(400).json({ success: false, error: 'Invalid email address' });
     }
+
+    const phoneValidation = validatePhoneInput(phoneRaw, 'EG', { required: false });
+    if (!phoneValidation.valid) {
+      return res.status(400).json({ success: false, error: phoneValidation.error });
+    }
+    const phone = phoneValidation.e164 || '';
 
     const env = getEnv();
     const mailConfig = getMailConfig(env);

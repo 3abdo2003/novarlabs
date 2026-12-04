@@ -13,6 +13,11 @@ import { createRetryPendingEmailsHandler } from '../api/cron/retry-pending-email
 import { createResendWebhookHandler } from '../api/webhooks/resend.js';
 import { createSendContactHandler } from '../api/send-contact.js';
 import { createSendInquiryHandler } from '../api/send-inquiry.js';
+import {
+  detectCountryFromInput,
+  formatPhoneAsYouType,
+  validatePhoneInput,
+} from '../lib/phone-utils.js';
 
 function createMockRes() {
   return {
@@ -340,7 +345,7 @@ test('4. HTML injection attempts are escaped in owner and customer email HTML', 
       customer: {
         name: '<script>alert("xss")</script>',
         email: 'victim@example.com',
-        phone: '<b>+20100</b>',
+        phone: '+201001234567',
       },
       notes: '<img src=x onerror=alert(1)>',
     }),
@@ -761,6 +766,7 @@ test('15. Google Apps Script Code.gs executes LockService + idempotent createOrG
       setFrozenRows: () => {},
       getRange: (row, col, numRows, numCols) => ({
         setFontWeight: () => {},
+        setNumberFormat: () => {},
         getValues: () => {
           const out = [];
           for (let r = 0; r < numRows; r += 1) {
@@ -837,7 +843,7 @@ test('15. Google Apps Script Code.gs executes LockService + idempotent createOrG
     order: {
       idempotencyKey: 'idem-gas-1',
       region: 'EG',
-      customer: { name: 'Ali', email: 'ali@example.com', phone: '010' },
+      customer: { name: 'Ali', email: 'ali@example.com', phone: '+201012345678' },
       shipping: { address1: 'Street 1', city: 'Cairo', governorate: 'Cairo' },
       shippingAddress: 'Street 1, Cairo, Cairo',
       payment: { method: 'COD' },
@@ -858,4 +864,97 @@ test('15. Google Apps Script Code.gs executes LockService + idempotent createOrG
   assert.equal(r2.ok, true);
   assert.equal(r2.duplicate, true);
   assert.equal(r2.order.orderId, 'EG-2026-00001');
+  assert.equal(r2.order.customer.phone, '+201012345678');
+
+  // Verify raw cell in Orders sheet is escaped with leading apostrophe to prevent #ERROR!
+  const rawOrders = sheetsMap.get('Orders').getRange(2, 6, 1, 1).getValues();
+  assert.equal(rawOrders[0][0], "'+201012345678");
+});
+
+test('16. Intelligent phone parser supports Egypt-first formats, international detection, and clear errors', () => {
+  // All Egyptian local & international variants -> +201012345678
+  for (const sample of ['01012345678', '010 1234 5678', '010-1234-5678', '(010) 1234 5678', '+201012345678']) {
+    const res = validatePhoneInput(sample, 'EG', { required: true });
+    assert.equal(res.valid, true, `Expected ${sample} to be valid`);
+    assert.equal(res.e164, '+201012345678');
+    assert.equal(res.country, 'EG');
+  }
+
+  // Other Egyptian mobile prefixes + landline
+  assert.equal(validatePhoneInput('01112345678', 'EG').valid, true);
+  assert.equal(validatePhoneInput('01212345678', 'EG').valid, true);
+  assert.equal(validatePhoneInput('01512345678', 'EG').valid, true);
+  assert.equal(validatePhoneInput('0223456789', 'EG').valid, true);
+
+  // Local 010 must stay EG and never be confused with an international prefix
+  const localDetect = detectCountryFromInput('01012345678', 'EG');
+  assert.equal(localDetect.country, 'EG');
+
+  // International detection: UK (+44), UAE (+971), US (+1)
+  assert.equal(detectCountryFromInput('+44 7911', 'EG').country, 'GB');
+  assert.equal(validatePhoneInput('+447911123456', 'EG').e164, '+447911123456');
+
+  assert.equal(detectCountryFromInput('+971 50', 'EG').country, 'AE');
+  assert.equal(validatePhoneInput('+971501234567', 'EG').e164, '+971501234567');
+
+  const nanpPartial = detectCountryFromInput('+1', 'EG');
+  assert.equal(nanpPartial.callingCode, '+1');
+  assert.ok(nanpPartial.ambiguousCountries.length > 1);
+  assert.equal(validatePhoneInput('+1 202-555-0123', 'EG').e164, '+12025550123');
+
+  // Live formatting preserves digits cleanly
+  assert.match(formatPhoneAsYouType('01012345678', 'EG'), /010/);
+
+  // Specific error categories
+  assert.equal(validatePhoneInput('', 'EG', { required: true }).status, 'empty');
+  assert.equal(validatePhoneInput('01012', 'EG', { required: true }).status, 'incomplete');
+  assert.equal(validatePhoneInput('+999123456', 'EG', { required: true }).status, 'invalid_country_code');
+  assert.equal(validatePhoneInput('01012345678999', 'EG', { required: true }).status, 'invalid_length');
+});
+
+test('17. Backend place-order normalizes formatted phone to E.164 and rejects invalid phone numbers', async () => {
+  const sheets = createStatefulSheetsHarness();
+  const handler = createPlaceOrderHandler({
+    getEnv: createBaseEnv,
+    createOrGetOrder: sheets.createOrGetOrder,
+    updateEmailStatus: sheets.updateEmailStatus,
+    sendEmail: async () => ({ outcome: 'ACCEPTED', provider: 'resend', messageId: 'm1' }),
+    sendOperationalAlert: async () => ({ sent: false }),
+  });
+
+  const okRes = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: {},
+      body: validOrderBody({
+        customer: {
+          name: 'Mona',
+          email: 'mona@example.com',
+          phone: '(010) 1234-5678',
+        },
+      }),
+    },
+    okRes,
+  );
+  assert.equal(okRes.statusCode, 200);
+  assert.equal(sheets.orders.get('EG-2026-00001').customer.phone, '+201012345678');
+
+  const badRes = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: {},
+      body: validOrderBody({
+        customer: {
+          name: 'Mona',
+          email: 'mona@example.com',
+          phone: '01012',
+        },
+      }),
+    },
+    badRes,
+  );
+  assert.equal(badRes.statusCode, 400);
+  assert.match(badRes.body.error, /incomplete/i);
 });

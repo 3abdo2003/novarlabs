@@ -4,6 +4,8 @@ import { useMessage } from '../context/MessageContext';
 import { useRegion } from '../context/RegionContext';
 import type { Product } from '../products';
 import FormattedText from './FormattedText';
+import PhoneInput from './PhoneInput';
+import { validatePhoneInput } from '../lib/phone-utils.js';
 
 interface InquiryModalProps {
     isOpen: boolean;
@@ -17,6 +19,9 @@ const InquiryModal: React.FC<InquiryModalProps> = ({ isOpen, onClose, product, s
     const { showMessage } = useMessage();
     const { region } = useRegion();
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [phoneInput, setPhoneInput] = useState('');
+    const [phoneCountry, setPhoneCountry] = useState('EG');
+    const [phoneSubmitAttempted, setPhoneSubmitAttempted] = useState(false);
 
     if (!isOpen || !product) return null;
 
@@ -29,8 +34,14 @@ const InquiryModal: React.FC<InquiryModalProps> = ({ isOpen, onClose, product, s
         const formData = new FormData(form);
         const name = (formData.get('name') as string)?.trim();
         const email = (formData.get('email') as string)?.trim();
-        const phone = (formData.get('phone') as string)?.trim();
         const message = (formData.get('message') as string)?.trim();
+
+        setPhoneSubmitAttempted(true);
+        const phoneValidation = validatePhoneInput(phoneInput, phoneCountry, { required: false });
+        if (!phoneValidation.valid) {
+            return;
+        }
+        const phone = phoneValidation.e164 || '';
 
         if (!name || !email || !message) {
             showMessage({
@@ -77,6 +88,8 @@ const InquiryModal: React.FC<InquiryModalProps> = ({ isOpen, onClose, product, s
                 buttonLabel: 'OK',
             });
             form.reset();
+            setPhoneInput('');
+            setPhoneSubmitAttempted(false);
         } catch (error) {
             console.error(error);
             showMessage({
@@ -164,12 +177,18 @@ const InquiryModal: React.FC<InquiryModalProps> = ({ isOpen, onClose, product, s
                             <label htmlFor="inquiry-phone" className="block text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1 sm:mb-1.5">
                                 Phone Number (Optional)
                             </label>
-                            <input
+                            <PhoneInput
                                 id="inquiry-phone"
                                 name="phone"
-                                type="tel"
-                                placeholder="+1 (555) 000-0000"
-                                className="w-full px-4 py-3 rounded-xl border border-gray-200 text-gray-900 text-base placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 transition-colors"
+                                value={phoneInput}
+                                onChange={(val, meta) => {
+                                    setPhoneInput(val);
+                                    setPhoneCountry(meta.country);
+                                }}
+                                required={false}
+                                showError={phoneSubmitAttempted}
+                                defaultCountry="EG"
+                                surface="white"
                             />
                         </div>
                         <div>
