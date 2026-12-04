@@ -420,7 +420,7 @@ test('6. Resend authentication failure still confirms persisted order and marks 
   assert.equal(sheets.orders.size, 1);
 });
 
-test('7. SMTP 535 auth failure safely falls back to Resend; SMTP timeout yields UNKNOWN and NEVER falls back to Resend', async () => {
+test('7. Pre-DATA SMTP failures/timeouts fall back to Resend + alert support; post-DATA SMTP timeout yields UNKNOWN without fallback', async () => {
   // 7a. SMTP 535 auth failure -> Resend fallback succeeds
   let resendCalledOnAuthErr = false;
   const fallbackOk = await sendEmail(
@@ -463,11 +463,12 @@ test('7. SMTP 535 auth failure safely falls back to Resend; SMTP timeout yields 
   assert.equal(resendCalledOnAuthErr, true);
   assert.equal(fallbackOk.outcome, 'ACCEPTED');
   assert.equal(fallbackOk.provider, 'resend');
+  assert.equal(fallbackOk.usedFallback, true);
   assert.equal(fallbackOk.messageId, 'resend_fallback_123');
 
-  // 7b. SMTP timeout -> UNKNOWN, Resend fallback MUST NOT be called
-  let resendCalledOnTimeout = false;
-  const timeoutResult = await sendEmail(
+  // 7b. Pre-DATA SMTP connection/greeting timeout (command: 'CONN') -> Resend fallback succeeds
+  let resendCalledOnConnectTimeout = false;
+  const connectTimeoutFallback = await sendEmail(
     {
       to: 'customer@example.com',
       subject: 'Test',
@@ -485,15 +486,59 @@ test('7. SMTP 535 auth failure safely falls back to Resend; SMTP timeout yields 
         createTransport() {
           return {
             sendMail: async () => {
-              const err = new Error('Connection timed out');
+              const err = new Error('Timeout');
               err.code = 'ETIMEDOUT';
+              err.command = 'CONN';
               throw err;
             },
           };
         },
       },
       fetchImpl: async () => {
-        resendCalledOnTimeout = true;
+        resendCalledOnConnectTimeout = true;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: 'resend_after_conn_timeout' }),
+        };
+      },
+    },
+  );
+
+  assert.equal(resendCalledOnConnectTimeout, true);
+  assert.equal(connectTimeoutFallback.outcome, 'ACCEPTED');
+  assert.equal(connectTimeoutFallback.usedFallback, true);
+
+  // 7c. Post-DATA SMTP timeout -> UNKNOWN, Resend fallback MUST NOT be called
+  let resendCalledOnDataTimeout = false;
+  const timeoutResult = await sendEmail(
+    {
+      to: 'customer@example.com',
+      subject: 'Test',
+      html: '<p>Test</p>',
+      text: 'Test',
+      idempotencyKey: 'EG-2026-00001-customer-3',
+    },
+    {
+      env: createBaseEnv({
+        SMTP_HOST: 'smtp.office365.com',
+        SMTP_USER: 'support@novaralabs.eu',
+        SMTP_PASS: 'secret',
+      }),
+      nodemailerImpl: {
+        createTransport() {
+          return {
+            sendMail: async () => {
+              const err = new Error('Socket timeout during DATA');
+              err.code = 'ETIMEDOUT';
+              err.command = 'DATA';
+              throw err;
+            },
+          };
+        },
+      },
+      fetchImpl: async () => {
+        resendCalledOnDataTimeout = true;
         return {
           ok: true,
           status: 200,
@@ -504,7 +549,55 @@ test('7. SMTP 535 auth failure safely falls back to Resend; SMTP timeout yields 
   );
 
   assert.equal(timeoutResult.outcome, 'UNKNOWN');
-  assert.equal(resendCalledOnTimeout, false);
+  assert.equal(resendCalledOnDataTimeout, false);
+
+  // 7d. End-to-end place-order when SMTP fails on CONN -> Resend delivers order emails AND sends 1 SMTP-down alert
+  const sheets = createStatefulSheetsHarness();
+  const resendPayloads = [];
+  const orderHandler = createPlaceOrderHandler({
+    getEnv: () =>
+      createBaseEnv({
+        SMTP_HOST: 'smtp.office365.com',
+        SMTP_USER: 'support@novaralabs.eu',
+        SMTP_PASS: 'secret',
+      }),
+    createOrGetOrder: sheets.createOrGetOrder,
+    updateEmailStatus: sheets.updateEmailStatus,
+    nodemailerImpl: {
+      createTransport() {
+        return {
+          sendMail: async () => {
+            const err = new Error('Greeting never received');
+            err.code = 'ETIMEDOUT';
+            err.command = 'CONN';
+            throw err;
+          },
+        };
+      },
+    },
+    fetchImpl: async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      resendPayloads.push(body);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ id: `re_${resendPayloads.length}` }),
+      };
+    },
+    sendOperationalAlert: async () => ({ sent: false }),
+  });
+
+  const orderRes = createMockRes();
+  await orderHandler({ method: 'POST', headers: {}, body: validOrderBody() }, orderRes);
+  assert.equal(orderRes.statusCode, 200);
+  assert.equal(orderRes.body.ownerEmailStatus, 'Accepted');
+  assert.equal(orderRes.body.customerEmailStatus, 'Accepted');
+  // 2 order emails + 1 SMTP-down alert email to support@novaralabs.eu
+  assert.equal(resendPayloads.length, 3);
+  const alertMail = resendPayloads.find((p) => p.subject.includes('SMTP is down'));
+  assert.ok(alertMail);
+  assert.ok(alertMail.to.includes('support@novaralabs.eu'));
+  assert.match(alertMail.text, /contact the developer/i);
 });
 
 test('8. Owner email succeeds while customer email fails -> order confirmed, only customer retried later', async () => {

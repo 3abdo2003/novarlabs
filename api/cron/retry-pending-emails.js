@@ -1,4 +1,4 @@
-import { getMailConfig, sendEmail } from '../_lib/mailer.js';
+import { getMailConfig, sendEmail, sendSmtpDownAlert } from '../_lib/mailer.js';
 import { claimPendingRetries, updateEmailStatus } from '../_lib/sheets.js';
 import { buildOrderEmails } from '../_lib/templates.js';
 import { sendOperationalAlert } from '../_lib/alerts.js';
@@ -12,6 +12,7 @@ export function createRetryPendingEmailsHandler(deps = {}) {
   const claimRetriesFn = deps.claimPendingRetries || claimPendingRetries;
   const updateStatusFn = deps.updateEmailStatus || updateEmailStatus;
   const sendEmailFn = deps.sendEmail || sendEmail;
+  const sendSmtpDownAlertFn = deps.sendSmtpDownAlert || sendSmtpDownAlert;
   const alertFn = deps.sendOperationalAlert || sendOperationalAlert;
   const getEnv = deps.getEnv || (() => process.env);
 
@@ -100,6 +101,7 @@ export function createRetryPendingEmailsHandler(deps = {}) {
       const emails = buildOrderEmails(order);
       const statusUpdate = { orderId: order.orderId };
 
+      let fallbackTrigger = null;
       for (const t of targets) {
         const isOwner = t.target === 'owner';
         const mailPayload = isOwner
@@ -125,6 +127,9 @@ export function createRetryPendingEmailsHandler(deps = {}) {
           fetchImpl: deps.fetchImpl,
           nodemailerImpl: deps.nodemailerImpl,
         });
+        if (result?.usedFallback && !fallbackTrigger) {
+          fallbackTrigger = result;
+        }
 
         let mappedStatus = 'Failed';
         if (result.outcome === 'ACCEPTED') {
@@ -172,6 +177,22 @@ export function createRetryPendingEmailsHandler(deps = {}) {
           status: mappedStatus,
           messageId: result.messageId || null,
         });
+      }
+
+      if (fallbackTrigger) {
+        try {
+          await sendSmtpDownAlertFn(
+            {
+              orderId: order.orderId,
+              context: 'Scheduled Email Retry',
+              primaryErrorCategory: fallbackTrigger.primaryErrorCategory,
+              primaryErrorMessage: fallbackTrigger.primaryErrorMessage,
+            },
+            { env, fetchImpl: deps.fetchImpl },
+          );
+        } catch {
+          // do not fail retry batch on alert failure
+        }
       }
 
       try {

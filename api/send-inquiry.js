@@ -1,4 +1,4 @@
-import { getMailConfig, sendEmail } from './_lib/mailer.js';
+import { getMailConfig, sendEmail, sendSmtpDownAlert } from './_lib/mailer.js';
 import { buildInquiryEmail } from './_lib/templates.js';
 import {
   checkRateLimit,
@@ -76,6 +76,21 @@ export function createSendInquiryHandler(deps = {}) {
         message: result.errorMessage,
       });
       return res.status(500).json({ success: false, error: 'Failed to send email' });
+    }
+
+    if (result.usedFallback) {
+      try {
+        await sendSmtpDownAlert(
+          {
+            context: 'Product Inquiry',
+            primaryErrorCategory: result.primaryErrorCategory,
+            primaryErrorMessage: result.primaryErrorMessage,
+          },
+          { env, fetchImpl: deps.fetchImpl },
+        );
+      } catch {
+        // non-blocking
+      }
     }
 
     return res.json({ success: true });

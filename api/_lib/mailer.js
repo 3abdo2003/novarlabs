@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { stripHeaderBreaks } from './security.js';
+import { escapeHtml, logStructured, stripHeaderBreaks } from './security.js';
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -14,7 +14,10 @@ export function getMailConfig(env = process.env) {
   const smtpPass = (env.EMAIL_PASSWORD || env.SMTP_PASS || '').trim();
   const smtpHost = (env.EMAIL_HOST || env.SMTP_HOST || '').trim();
   const smtpPort = Number(env.EMAIL_PORT || env.SMTP_PORT || 587) || 587;
-  const smtpSecure = String(env.EMAIL_SECURE || env.SMTP_SECURE || 'false') === 'true';
+  const smtpSecureRaw = String(env.EMAIL_SECURE || env.SMTP_SECURE || 'false') === 'true';
+  // Port 465 uses implicit TLS; port 587 uses STARTTLS (secure: false).
+  // Auto-correcting avoids TLS hangs if SMTP_SECURE=true was paired with port 587.
+  const smtpSecure = smtpPort === 465 ? true : smtpPort === 587 ? false : smtpSecureRaw;
 
   const fromEmail = (env.EMAIL_FROM || env.FROM_EMAIL || smtpUser || '').trim();
   const ownerEmail = (env.OWNER_EMAIL || env.TO_EMAIL || 'support@novaralabs.eu').trim();
@@ -175,9 +178,34 @@ export async function sendViaResend(
   };
 }
 
+const PRE_DATA_SMTP_COMMANDS = new Set([
+  'CONN',
+  'EHLO',
+  'HELO',
+  'STARTTLS',
+  'AUTH',
+  'AUTH LOGIN',
+  'AUTH PLAIN',
+  'AUTH CRAM-MD5',
+  'AUTH XOAUTH2',
+  'MAIL FROM',
+  'RCPT TO',
+]);
+
+function isPreDataSmtpFailure(err) {
+  const cmd = err?.command ? String(err.command).toUpperCase().trim() : '';
+  if (cmd && PRE_DATA_SMTP_COMMANDS.has(cmd)) return true;
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    msg.includes('connection timeout') ||
+    msg.includes('greeting never received') ||
+    msg.includes('invalid login') ||
+    msg.includes('authentication unsuccessful')
+  );
+}
+
 /**
- * Sends a single email via optional SMTP fallback (only when explicitly enabled
- * and confirmed working).
+ * Sends a single email via SMTP (primary transport).
  */
 export async function sendViaSmtp(
   { to, from, replyTo, subject, html, text },
@@ -189,16 +217,22 @@ export async function sendViaSmtp(
       provider: 'smtp',
       messageId: null,
       errorCategory: 'NOT_CONFIGURED',
-      errorMessage: 'SMTP fallback is not configured',
+      errorMessage: 'SMTP is not configured',
     };
   }
 
+  const port = smtp.port || 587;
+  const secure = port === 465 ? true : port === 587 ? false : Boolean(smtp.secure);
+  const requireTLS = port === 587;
+  const connectTimeout = Math.min(timeoutMs, 3500);
+
   const transporter = nodemailerImpl.createTransport({
     host: smtp.host,
-    port: smtp.port || 587,
-    secure: Boolean(smtp.secure),
-    connectionTimeout: timeoutMs,
-    greetingTimeout: timeoutMs,
+    port,
+    secure,
+    ...(requireTLS ? { requireTLS: true } : {}),
+    connectionTimeout: connectTimeout,
+    greetingTimeout: connectTimeout,
     socketTimeout: timeoutMs,
     auth: {
       user: smtp.user,
@@ -206,6 +240,7 @@ export async function sendViaSmtp(
     },
   });
 
+  const startedAt = Date.now();
   try {
     const info = await transporter.sendMail({
       from: from || smtp.user,
@@ -223,22 +258,66 @@ export async function sendViaSmtp(
       errorMessage: null,
     };
   } catch (err) {
+    const elapsedMs = Date.now() - startedAt;
+    const diagnostics = {
+      host: smtp.host,
+      port,
+      secure,
+      requireTLS,
+      elapsedMs,
+      code: err?.code || null,
+      command: err?.command || null,
+      responseCode: err?.responseCode ?? null,
+      response: err?.response ? String(err.response).slice(0, 300) : null,
+      causeCode: err?.cause?.code || err?.errno || null,
+      syscall: err?.syscall || null,
+      remoteAddress: err?.address || null,
+      remotePort: err?.port ?? null,
+      rawMessage: err?.message ? String(err.message).slice(0, 300) : 'Unknown SMTP error',
+    };
+
+    const diagTags = [
+      `host=${diagnostics.host}:${diagnostics.port}`,
+      `secure=${diagnostics.secure}`,
+      diagnostics.command ? `cmd=${diagnostics.command}` : null,
+      diagnostics.code ? `code=${diagnostics.code}` : null,
+      diagnostics.responseCode != null ? `smtpCode=${diagnostics.responseCode}` : null,
+      diagnostics.causeCode && diagnostics.causeCode !== diagnostics.code ? `cause=${diagnostics.causeCode}` : null,
+      `elapsed=${diagnostics.elapsedMs}ms`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const detailedError = `[${diagTags}] ${diagnostics.response || diagnostics.rawMessage}`;
+
+    let outcome = 'FAILED';
+    let errorCategory = 'SMTP_ERROR';
+
     if (err?.code === 'EAUTH' || err?.responseCode === 535) {
-      return {
-        outcome: 'FAILED',
-        provider: 'smtp',
-        messageId: null,
-        errorCategory: 'SMTP_AUTH_ERROR',
-        errorMessage: err.message || 'SMTP authentication unsuccessful',
-      };
+      outcome = 'FAILED';
+      errorCategory = 'SMTP_AUTH_ERROR';
+    } else if (isPreDataSmtpFailure(err)) {
+      outcome = 'FAILED';
+      errorCategory = isAmbiguousTimeoutOrReset(err) ? 'SMTP_CONNECT_TIMEOUT' : 'SMTP_PRE_DATA_ERROR';
+    } else if (isAmbiguousTimeoutOrReset(err)) {
+      outcome = 'UNKNOWN';
+      errorCategory = 'SMTP_TIMEOUT_OR_NETWORK';
     }
-    const unknown = isAmbiguousTimeoutOrReset(err);
+
+    logStructured('warn', {
+      stage: 'smtp_attempt_failed',
+      outcome,
+      errorCategory,
+      smtp: diagnostics,
+    });
+
     return {
-      outcome: unknown ? 'UNKNOWN' : 'FAILED',
+      outcome,
       provider: 'smtp',
       messageId: null,
-      errorCategory: unknown ? 'SMTP_TIMEOUT_OR_NETWORK' : 'SMTP_ERROR',
-      errorMessage: err?.message || 'SMTP send failed',
+      errorCategory,
+      errorMessage: detailedError,
+      diagnostics,
     };
   }
 }
@@ -246,10 +325,10 @@ export async function sendViaSmtp(
 /**
  * Primary mail entry point used by checkout, contact, inquiry, and retry routes.
  * Uses SMTP as the primary provider and falls back to Resend when SMTP
- * definitively fails:
+ * definitively fails before message acceptance:
  * - If SMTP returns ACCEPTED, returns immediately.
- * - If SMTP returns UNKNOWN (timeout/reset after connect), does NOT fall back to Resend to avoid duplicates.
- * - If SMTP definitively fails (e.g. 535 auth error, connection refused) or is not configured, falls back to Resend.
+ * - If SMTP returns UNKNOWN (timeout/reset during DATA), does NOT fall back to Resend to avoid duplicates.
+ * - If SMTP definitively fails (535 auth, connect/greeting timeout, refused) or is not configured, falls back to Resend.
  */
 export async function sendEmail(
   { to, replyTo, subject, html, text, idempotencyKey },
@@ -287,7 +366,7 @@ export async function sendEmail(
     }
   }
 
-  // Only reached when SMTP definitively failed (e.g. 535 auth error) or SMTP isn't configured
+  // Only reached when SMTP definitively failed (e.g. 535 auth, connect timeout) or SMTP isn't configured
   if (config.hasResend) {
     const fallbackResult = await sendViaResend(
       {
@@ -303,7 +382,13 @@ export async function sendEmail(
     );
 
     if (fallbackResult.outcome === 'ACCEPTED') {
-      return fallbackResult;
+      return {
+        ...fallbackResult,
+        usedFallback: Boolean(primaryResult),
+        primaryProvider: primaryResult ? 'smtp' : null,
+        primaryErrorCategory: primaryResult?.errorCategory || null,
+        primaryErrorMessage: primaryResult?.errorMessage || null,
+      };
     }
 
     return {
@@ -315,4 +400,70 @@ export async function sendEmail(
   }
 
   return primaryResult;
+}
+
+/**
+ * Notifies support@novaralabs.eu via Resend whenever primary SMTP fails and
+ * the Resend fallback was used to deliver an email.
+ */
+export async function sendSmtpDownAlert(
+  { orderId, context, primaryErrorCategory, primaryErrorMessage },
+  { env = process.env, timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl = fetch } = {},
+) {
+  const config = getMailConfig(env);
+  if (!config.hasResend) {
+    return { outcome: 'FAILED', reason: 'Resend not configured for SMTP-down alert' };
+  }
+
+  const supportAddr = 'support@novaralabs.eu';
+  const configuredOwner = String(config.ownerEmail || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const recipients = Array.from(new Set([supportAddr, ...configuredOwner]));
+
+  const ref = orderId ? `Order ${orderId}` : context || 'Website Email';
+  const subject = stripHeaderBreaks(`[Alert] SMTP is down — Resend fallback used (${ref})`, 200);
+  const category = primaryErrorCategory || 'SMTP_ERROR';
+  const details = primaryErrorMessage || 'Primary SMTP failed';
+
+  const text = [
+    'Primary SMTP is down or rejecting requests.',
+    '',
+    `Context: ${ref}`,
+    `SMTP Error Category: ${category}`,
+    `SMTP Error Details: ${details}`,
+    '',
+    'Action Taken: We automatically used the Resend fallback so the email(s) were delivered.',
+    'Please contact the developer to inspect and fix the SMTP configuration.',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: Inter, -apple-system, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #1a1a1a;">
+      <h2 style="margin: 0 0 12px; color: #dc2626;">SMTP Is Down — Resend Fallback Used</h2>
+      <p style="font-size: 14px; line-height: 1.6;">
+        Primary SMTP failed while sending emails for <strong>${escapeHtml(ref)}</strong>.
+        The system automatically fell back to <strong>Resend</strong> so the email(s) were delivered.
+      </p>
+      <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; font-size: 13px; margin: 16px 0;">
+        <div><strong>Error Category:</strong> ${escapeHtml(category)}</div>
+        <div style="margin-top: 6px;"><strong>Details:</strong> ${escapeHtml(details)}</div>
+      </div>
+      <p style="font-size: 14px; line-height: 1.6;">
+        Please contact the developer to inspect and fix the SMTP configuration.
+      </p>
+    </div>
+  `;
+
+  return sendViaResend(
+    {
+      to: recipients,
+      from: config.fromEmail,
+      subject,
+      html,
+      text,
+      idempotencyKey: orderId ? `smtp-down-${orderId}` : undefined,
+    },
+    { apiKey: config.resendApiKey, timeoutMs, fetchImpl },
+  );
 }

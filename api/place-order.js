@@ -1,5 +1,5 @@
 import { formatPriceEG, getCatalog, validateAndPriceOrderItems } from './_lib/catalog.js';
-import { getMailConfig, sendEmail } from './_lib/mailer.js';
+import { getMailConfig, sendEmail, sendSmtpDownAlert } from './_lib/mailer.js';
 import { createOrGetOrder, updateEmailStatus } from './_lib/sheets.js';
 import { buildOrderEmails } from './_lib/templates.js';
 import { sendOperationalAlert } from './_lib/alerts.js';
@@ -23,6 +23,7 @@ export function createPlaceOrderHandler(deps = {}) {
   const createOrderFn = deps.createOrGetOrder || createOrGetOrder;
   const updateStatusFn = deps.updateEmailStatus || updateEmailStatus;
   const sendEmailFn = deps.sendEmail || sendEmail;
+  const sendSmtpDownAlertFn = deps.sendSmtpDownAlert || sendSmtpDownAlert;
   const alertFn = deps.sendOperationalAlert || sendOperationalAlert;
   const getEnv = deps.getEnv || (() => process.env);
 
@@ -312,6 +313,28 @@ export function createPlaceOrderHandler(deps = {}) {
           ownerResult.errorCategory || customerResult.errorCategory || null,
       },
     );
+
+    const fallbackTrigger = [ownerResult, customerResult].find((r) => r?.usedFallback);
+    if (fallbackTrigger) {
+      try {
+        await sendSmtpDownAlertFn(
+          {
+            orderId,
+            context: 'Place Order',
+            primaryErrorCategory: fallbackTrigger.primaryErrorCategory,
+            primaryErrorMessage: fallbackTrigger.primaryErrorMessage,
+          },
+          { env, fetchImpl: deps.fetchImpl },
+        );
+      } catch (alertErr) {
+        logStructured('warn', {
+          orderId,
+          stage: 'smtp_down_alert',
+          errorCategory: 'ALERT_FAILED',
+          message: alertErr?.message,
+        });
+      }
+    }
 
     if (ownerResult.outcome === 'UNKNOWN' || customerResult.outcome === 'UNKNOWN') {
       await alertFn(
