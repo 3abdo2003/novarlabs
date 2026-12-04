@@ -223,7 +223,7 @@ test.beforeEach(() => {
   _resetRateLimitForTests();
 });
 
-test('1. Authoritative catalog loads from products.ts and validates prices/variants', () => {
+test('1. Authoritative catalog loads from shared data/catalog.js and validates prices/variants', () => {
   const catalog = getCatalog();
   assert.ok(catalog.length >= 8);
 

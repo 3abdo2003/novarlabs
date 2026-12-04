@@ -1,9 +1,5 @@
-import fs from 'node:fs';
-import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
+import { peptides } from '../../data/catalog.js';
 import { safeStr } from './security.js';
-
-let cachedCatalog = null;
 
 /**
  * Parses a price string like "6,500 L.E" or "12,000L.E" into a finite number.
@@ -29,77 +25,11 @@ export function formatPriceEG(amount) {
 }
 
 /**
- * Extracts the array literal assigned to `export const peptides` in products.ts
- * without requiring TypeScript compilation at serverless runtime.
- */
-function extractPeptidesArrayLiteral(tsSource) {
-  const marker = tsSource.match(/export\s+const\s+peptides(?:\s*:\s*[^=]+)?\s*=\s*\[/);
-  if (!marker || marker.index == null) {
-    throw new Error('Could not locate peptides catalog array in products.ts');
-  }
-
-  const startIdx = marker.index + marker[0].length - 1;
-  let depth = 0;
-  let inString = null;
-  let escaped = false;
-
-  for (let i = startIdx; i < tsSource.length; i += 1) {
-    const ch = tsSource[i];
-
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === inString) {
-        inString = null;
-      }
-      continue;
-    }
-
-    if (ch === "'" || ch === '"' || ch === '`') {
-      inString = ch;
-      continue;
-    }
-
-    if (ch === '/' && tsSource[i + 1] === '/') {
-      const newlineIdx = tsSource.indexOf('\n', i + 2);
-      if (newlineIdx === -1) break;
-      i = newlineIdx;
-      continue;
-    }
-
-    if (ch === '[') {
-      depth += 1;
-    } else if (ch === ']') {
-      depth -= 1;
-      if (depth === 0) {
-        return tsSource.slice(startIdx, i + 1);
-      }
-    }
-  }
-
-  throw new Error('Unterminated peptides catalog array in products.ts');
-}
-
-/**
- * Loads and caches the authoritative product catalog directly from products.ts.
+ * Returns the authoritative product catalog imported statically so Vercel's
+ * serverless bundler always includes it in every API function bundle.
  */
 export function getCatalog() {
-  if (cachedCatalog) return cachedCatalog;
-
-  const productsUrl = new URL('../../products.ts', import.meta.url);
-  const productsPath = fileURLToPath(productsUrl);
-  const source = fs.readFileSync(productsPath, 'utf8');
-  const arrayLiteral = extractPeptidesArrayLiteral(source);
-  const parsed = vm.runInNewContext(`(${arrayLiteral})`, Object.create(null));
-
-  if (!Array.isArray(parsed) || parsed.length === 0) {
-    throw new Error('Parsed product catalog is empty or invalid');
-  }
-
-  cachedCatalog = parsed;
-  return cachedCatalog;
+  return peptides;
 }
 
 /**
