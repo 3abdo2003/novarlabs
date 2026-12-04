@@ -8,6 +8,35 @@ import { parsePrice } from '../products';
 
 type PaymentMethod = 'INSTAPAY' | 'COD' | 'CARD';
 
+const IDEMPOTENCY_STORAGE_KEY = 'novara_checkout_idem_key';
+
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function getOrCreateCheckoutIdempotencyKey(): string {
+  try {
+    const existing = window.sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY);
+    if (existing && existing.length >= 8) return existing;
+    const created = generateIdempotencyKey();
+    window.sessionStorage.setItem(IDEMPOTENCY_STORAGE_KEY, created);
+    return created;
+  } catch {
+    return generateIdempotencyKey();
+  }
+}
+
+function clearCheckoutIdempotencyKey(): void {
+  try {
+    window.sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 const Checkout: React.FC = () => {
   const navigate = useNavigate();
   const { showMessage } = useMessage();
@@ -123,11 +152,13 @@ const Checkout: React.FC = () => {
 
             try {
               setIsSubmitting(true);
+              const idempotencyKey = getOrCreateCheckoutIdempotencyKey();
               const response = await fetch('/api/place-order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   region: 'EG',
+                  idempotencyKey,
                   customer: { name, email, phone },
                   shipping: { address1, address2, city, governorate },
                   payment: {
@@ -151,19 +182,25 @@ const Checkout: React.FC = () => {
               }
 
               clear();
+              clearCheckoutIdempotencyKey();
+              const refText = data.orderId ? `Order Reference: ${data.orderId}. ` : '';
               showMessage({
                 variant: 'success',
                 title: 'Order Completed',
-                message: 'We sent a confirmation email. Support will follow up for delivery.',
+                message: `${refText}Your order has been recorded. Support will follow up for delivery.`,
                 buttonLabel: 'OK',
               });
               navigate('/peptides');
             } catch (err) {
               console.error(err);
+              const errorMessage =
+                err instanceof Error && err.message
+                  ? err.message
+                  : 'Could not complete your request. Your cart is preserved — please try again.';
               showMessage({
                 variant: 'error',
                 title: 'Order Failed',
-                message: 'Could not complete your request. Please try again later.',
+                message: errorMessage,
                 buttonLabel: 'OK',
               });
             } finally {

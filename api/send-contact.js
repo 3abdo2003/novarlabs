@@ -1,115 +1,72 @@
-import nodemailer from 'nodemailer';
+import { getMailConfig, sendEmail } from './_lib/mailer.js';
+import { buildContactEmail } from './_lib/templates.js';
+import {
+  checkRateLimit,
+  getClientIp,
+  isValidEmail,
+  logStructured,
+  safeStr,
+} from './_lib/security.js';
 
-export default async function handler(req, res) {
+export function createSendContactHandler(deps = {}) {
+  const sendEmailFn = deps.sendEmail || sendEmail;
+  const getEnv = deps.getEnv || (() => process.env);
+
+  return async function handler(req, res) {
     if (req.method !== 'POST') {
-        return res.status(405).json({ success: false, error: 'Method not allowed' });
+      return res.status(405).json({ success: false, error: 'Method not allowed' });
     }
 
-    const { name, email, phone, reason, message } = req.body || {};
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`send-contact:${ip}`, { windowMs: 60_000, max: 10 });
+    if (!rate.allowed) {
+      return res.status(429).json({ success: false, error: 'Too many requests. Please try again later.' });
+    }
+
+    const body = req.body || {};
+    const name = safeStr(body.name, 100);
+    const email = safeStr(body.email, 100);
+    const phone = safeStr(body.phone, 50);
+    const reason = safeStr(body.reason, 120);
+    const message = safeStr(body.message, 3000);
 
     if (!name || !email || !message || !reason) {
-        return res.status(400).json({ success: false, error: 'Missing required fields' });
+      return res.status(400).json({ success: false, error: 'Missing required fields' });
     }
 
-    const {
-        SMTP_HOST,
-        SMTP_PORT,
-        SMTP_SECURE,
-        SMTP_USER,
-        SMTP_PASS,
-        FROM_EMAIL,
-        TO_EMAIL,
-    } = process.env;
-
-    if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) {
-        return res.status(500).json({ success: false, error: 'Email transport is not configured on the server.' });
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ success: false, error: 'Invalid email address' });
     }
 
-    const transporter = nodemailer.createTransport({
-        host: SMTP_HOST,
-        port: Number(SMTP_PORT) || 587,
-        secure: SMTP_SECURE === 'true',
-        auth: {
-            user: SMTP_USER,
-            pass: SMTP_PASS,
-        },
-    });
-
-    const toAddress = TO_EMAIL || 'support@novaralabs.eu';
-    const fromAddress = FROM_EMAIL || SMTP_USER;
-
-    const logoUrl = 'https://novaralabs.eu/logo.png';
-    const subject = `Contact Form: ${reason}`;
-
-    const htmlContent = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta charset="utf-8">
-        <style>
-            body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1a1a1a; margin: 0; padding: 0; }
-            .container { max-width: 600px; margin: 0 auto; padding: 40px 20px; }
-            .logo { margin-bottom: 40px; }
-            .logo img { height: 60px; width: auto; }
-            .header { margin-bottom: 32px; }
-            .header h1 { font-size: 24px; font-weight: 900; text-transform: uppercase; letter-spacing: -0.02em; margin: 0; }
-            .section { margin-bottom: 32px; padding: 24px; background: #f9f9f9; border-radius: 16px; border: 1px solid #efefef; }
-            .section-title { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.2em; color: #999; margin-bottom: 12px; }
-            .detail-row { margin-bottom: 8px; font-size: 14px; }
-            .detail-label { font-weight: 700; color: #666; width: 80px; display: inline-block; }
-            .message-box { font-size: 15px; color: #333; white-space: pre-wrap; }
-            .footer { margin-top: 40px; font-size: 12px; color: #999; border-top: 1px solid #efefef; padding-top: 24px; }
-        </style>
-    </head>
-    <body>
-        <div class="container">
-            <div class="logo">
-                <img src="${logoUrl}" alt="Novara Labs">
-            </div>
-            
-            <div class="header">
-                <h1>Contact Message</h1>
-            </div>
-
-            <div class="section">
-                <div class="section-title">Inquiry Details</div>
-                <div class="detail-row"><span class="detail-label">Reason:</span> ${reason}</div>
-            </div>
-
-            <div class="section">
-                <div class="section-title">Sender Info</div>
-                <div class="detail-row"><span class="detail-label">Name:</span> ${name}</div>
-                <div class="detail-row"><span class="detail-label">Email:</span> ${email}</div>
-                ${phone ? `<div class="detail-row"><span class="detail-label">Phone:</span> ${phone}</div>` : ''}
-            </div>
-
-            <div class="section">
-                <div class="section-title">Message</div>
-                <div class="message-box">${message}</div>
-            </div>
-
-            <div class="footer">
-                &copy; ${new Date().getFullYear()} Novara Labs. All rights reserved.<br>
-                High-performance research compounds.
-            </div>
-        </div>
-    </body>
-    </html>
-    `;
-
-    try {
-        await transporter.sendMail({
-            from: fromAddress,
-            to: toAddress,
-            replyTo: email,
-            subject,
-            html: htmlContent,
-            text: `Contact Form: ${reason}\n\nFrom: ${name} (${email})\nMessage: ${message}`,
-        });
-
-        return res.json({ success: true });
-    } catch (err) {
-        console.error('Error sending contact email:', err);
-        return res.status(500).json({ success: false, error: 'Failed to send email' });
+    const env = getEnv();
+    const mailConfig = getMailConfig(env);
+    if (!mailConfig.hasResend && !(mailConfig.smtpFallbackEnabled && mailConfig.hasSmtp)) {
+      return res.status(500).json({ success: false, error: 'Email transport is not configured on the server.' });
     }
+
+    const emailContent = buildContactEmail({ name, email, phone, reason, message });
+    const result = await sendEmailFn(
+      {
+        to: mailConfig.ownerEmail,
+        replyTo: email,
+        subject: emailContent.subject,
+        html: emailContent.html,
+        text: emailContent.text,
+      },
+      { env, fetchImpl: deps.fetchImpl, nodemailerImpl: deps.nodemailerImpl },
+    );
+
+    if (result.outcome !== 'ACCEPTED') {
+      logStructured('error', {
+        stage: 'send_contact',
+        errorCategory: result.errorCategory || 'SEND_FAILED',
+        message: result.errorMessage,
+      });
+      return res.status(500).json({ success: false, error: 'Failed to send email' });
+    }
+
+    return res.json({ success: true });
+  };
 }
+
+export default createSendContactHandler();
