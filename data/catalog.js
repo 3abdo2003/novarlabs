@@ -119,4 +119,17 @@ export const peptides = [
     description:
       'TESAMORELIN is a synthetic peptide analog of growth hormone–releasing hormone (GHRH), studied for its ability to stimulate endogenous growth hormone secretion and modulate metabolic processes related to fat distribution and body composition.\n\nKEY RESEARCH BENEFITS:\n• Reduces Visceral Belly Fat\n• Increases Natural Growth Hormone Release\n• Improves Fat Loss Without Muscle Loss\n• Tightens Midsection & Improves Body Composition\n• Enhances Recovery & Sleep Quality\n\nFor research purposes only. Not for human consumption.',
   },
+  {
+    slug: 'pt-141',
+    name: 'PT-141',
+    series: 'RESEARCH',
+    priceEG: '7,000 L.E',
+    priceWorldwide: '€120.00',
+    image: '/PT-141.png',
+    size: '10 mg / vial',
+    shortDescription:
+      'PT-141 (Bremelanotide) is a synthetic melanocortin receptor agonist studied for its interaction with central nervous system pathways involved in sexual desire and melanocortin signaling.',
+    description:
+      'PT-141, also known as Bremelanotide, is a synthetic cyclic heptapeptide and melanocortin receptor agonist. It interacts with several melanocortin receptor subtypes, particularly MC1R and MC4R, and has been investigated for its role in neurological pathways associated with sexual desire and related physiological processes.\n\nRESEARCH FOCUS:\n• Melanocortin receptor activation and signaling\n• MC1R and MC4R receptor interactions\n• Central nervous system signaling pathways\n• Neuroendocrine research and physiological responses\n• Investigation of melanocortin-related biological mechanisms\n\nFor research purposes only. Not for human consumption. Not intended for diagnosis, treatment, or prevention of any medical condition.',
+  },
 ];
